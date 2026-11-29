@@ -783,3 +783,9 @@ UPDATE plan_items SET priority = 4, is_auto = true WHERE plan_year = 2027 AND ti
 UPDATE plan_items SET priority = 5, is_auto = true WHERE plan_year = 2027 AND title = '집 펀드' AND priority IS NULL;
 UPDATE plan_items SET priority = 6, is_auto = true WHERE plan_year = 2027 AND title = '샵 펀드' AND priority IS NULL;
 UPDATE plan_items SET priority = 7, is_auto = true WHERE plan_year = 2027 AND title = '개인 바구니' AND priority IS NULL;
+
+-- Planning room v4 (2026-11-29): completion date for the item record.
+-- Stamped automatically when an item's status becomes Done, cleared
+-- if it is reopened — so the record shows when each plan was made
+-- (created_at) and when it was completed.
+ALTER TABLE plan_items ADD COLUMN IF NOT EXISTS completed_at DATE;
