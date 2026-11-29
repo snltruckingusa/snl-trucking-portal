@@ -116,6 +116,7 @@ app.use('/issued', require('./routes/issued'));
 app.use('/cpa', require('./routes/cpa'));
 app.use('/bizdocs', require('./routes/bizdocs'));
 app.use('/ledger', require('./routes/ledger'));
+app.use('/plan', require('./routes/plan'));
 app.use('/calendar', require('./routes/calendar'));
 app.use('/training', require('./routes/training'));
 
