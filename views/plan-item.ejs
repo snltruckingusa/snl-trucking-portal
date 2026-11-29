@@ -41,6 +41,8 @@
 
   <div class="main">
     <h1 style="margin-top:0;"><%= item.title %> <span class="badge"><%= statusLabels[item.status] || item.status %></span>
+    <% if (item.priority != null) { %><span class="badge">우선순위 <%= item.priority %></span><% } %>
+    <% if (item.is_auto) { %><span class="badge">자동이체</span><% } %>
     <% if (progress && progress.behindMonths >= 0.5) { %><span class="badge behind">약 <%= progress.behindMonths.toFixed(1) %>개월분 뒤처짐</span><% } %></h1>
 
     <% if (notice) { %><p style="background:#e8f5e9;border:1px solid #a5d6a7;padding:8px 12px;border-radius:6px;"><%= notice %></p><% } %>
@@ -51,7 +53,7 @@
         <div><div class="k">목표 (Target)</div><div class="v" style="font-size:15px;"><%= item.target_text || '—' %></div>
         <% if (progress) { %><div class="muted"><%= money(progress.target) %></div><% } %></div>
         <% if (progress) { %>
-        <div><div class="k">월 목표 / 주 목표</div><div class="v" style="font-size:15px;"><%= money(progress.target / 12) %> / <%= money(progress.target / 52) %></div></div>
+        <div><div class="k">월 목표</div><div class="v" style="font-size:15px;"><%= money(progress.target / 12) %></div></div>
         <div><div class="k">실적 누계 (Actual)</div><div class="v"><%= money(total) %></div><div class="muted"><%= progress.pct %>% of target</div></div>
         <div><div class="k">발란스 (vs 기대치)</div><div class="v <%= progress.balance >= 0 ? 'pos' : 'neg' %>"><%= money(progress.balance) %></div><div class="muted">기대치 <%= money(progress.expected) %> · 시간 경과 <%= progress.timePct %>%</div></div>
         <div><div class="k">예상 달성일 (at this pace)</div><div class="v" style="font-size:15px;"><% if (progress.projected === 'done') { %>달성 완료<% } else if (progress.projected) { %><%= fmtDate(progress.projected) %><% } else { %>—<% } %></div></div>
@@ -126,6 +128,9 @@
         <textarea name="actual_text"><%= item.actual_text || '' %></textarea>
         <label>Why it hit / missed</label>
         <textarea name="variance_reason"><%= item.variance_reason || '' %></textarea>
+        <label>Priority (순위 — 작을수록 먼저)</label>
+        <input type="number" name="priority" value="<%= item.priority != null ? item.priority : '' %>" min="1">
+        <label><input type="checkbox" name="is_auto" <%= item.is_auto ? 'checked' : '' %>> 자동이체 (항상 우선)</label>
         <label>Status</label>
         <select name="status">
           <% statuses.forEach((s) => { %><option value="<%= s %>" <%= item.status === s ? 'selected' : '' %>><%= statusLabels[s] %></option><% }) %>
