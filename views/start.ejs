@@ -1,0 +1,62 @@
+<%- include('partials/header', { title: 'Getting Started' }) %>
+<h1>Getting Started — 시작하기</h1>
+<p class="notice">Welcome, <%= driver.name %>. This page walks you through everything a new driver has to hand in.
+Everything you upload here is stored in <a href="/documents">My File</a> — this is only the guide, the records live in one place.</p>
+
+<% if (notice) { %><p style="background:#e8f5e9;border:1px solid #a5d6a7;padding:8px 12px;border-radius:6px;"><%= notice %></p><% } %>
+
+<% if (allDone) { %>
+<div class="card" style="border:2px solid #2e7d32;">
+  <h2>✔ 완료 — You're all set</h2>
+  <p>Every document and profile item is in. From here on, keep everything current in <a href="/documents">My File</a>.</p>
+</div>
+<% } else { %>
+<div class="card">
+  <h2>Your progress</h2>
+  <p style="font-size:18px;">Documents <strong><%= mineDone %> / <%= mine.length %></strong> · Profile <strong><%= profileDone %> / <%= profile.length %></strong></p>
+</div>
+<% } %>
+
+<div class="card">
+  <h2>Your documents — 내가 올릴 서류</h2>
+  <% mine.forEach(function(c){ %>
+  <div style="border-top:1px solid #eee;padding:10px 0">
+    <% if (c.doc) { %>
+      <strong>✔ <%= c.label %></strong>
+      <span class="notice">— <%= c.doc.status === 'pending' ? 'Pending (owner review)' : 'On file' %> · <%= fmtDate(c.doc.uploaded_at) %><% if (c.doc.expires_on) { %> · expires <%= fmtDate(c.doc.expires_on) %><% } %></span>
+    <% } else { %>
+      <strong><%= c.label %></strong>
+      <% if (c.forms) { %><div class="notice">Blank form: <% c.forms.forEach(function(f){ %><a href="<%= f.href %>"><%= f.label %></a> <% }) %>— fill it in, sign it, then upload the signed copy.</div><% } %>
+      <form method="POST" action="/documents/upload" enctype="multipart/form-data" style="margin-top:6px">
+        <input type="hidden" name="category" value="<%= c.key %>">
+        <input type="hidden" name="back" value="start">
+        <input type="file" name="file" required>
+        <% if (c.expires) { %><label>Expiry date <input type="date" name="expires_on"></label><% } %>
+        <button class="btn small" type="submit">Upload</button>
+      </form>
+    <% } %>
+  </div>
+  <% }) %>
+</div>
+
+<div class="card">
+  <h2>The office prepares these — 회사가 준비해요</h2>
+  <p class="notice">You do not upload these. The office gets them and they appear in your file automatically.</p>
+  <% office.forEach(function(c){ %>
+  <div style="border-top:1px solid #eee;padding:8px 0">
+    <% if (c.doc) { %><strong>✔ <%= c.label %></strong> <span class="notice">— on file · <%= fmtDate(c.doc.uploaded_at) %></span>
+    <% } else { %><strong><%= c.label %></strong> <span class="notice">— 회사에서 준비 중입니다 (the office is preparing this)</span><% } %>
+  </div>
+  <% }) %>
+</div>
+
+<div class="card">
+  <h2>Your information — 내 정보</h2>
+  <% profile.forEach(function(i){ %>
+  <div style="border-top:1px solid #eee;padding:8px 0">
+    <% if (i.done) { %><strong>✔ <%= i.label %></strong>
+    <% } else { %><strong><%= i.label %></strong> <span class="notice">— not filled in yet. Add it in <a href="/documents">My File</a> (the office checks and confirms it).</span><% } %>
+  </div>
+  <% }) %>
+</div>
+<%- include('partials/footer') %>
