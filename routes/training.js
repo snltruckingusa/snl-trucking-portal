@@ -1,7 +1,7 @@
 const express = require('express');
 const { query } = require('../db');
 const { requireLogin, isAdmin, scopedDriverId, fmtDate } = require('../lib/helpers');
-const { TOPICS, getTopic, stepCount, checkAnswers } = require('../lib/training-topics');
+const { TOPICS, groupByCategory, getTopic, stepCount, checkAnswers } = require('../lib/training-topics');
 
 const router = express.Router();
 
@@ -51,8 +51,8 @@ router.get('/', requireLogin, async (req, res) => {
       const r = await query('SELECT * FROM training_records WHERE driver_id = $1', [myDriverId]);
       const byTopic = {};
       r.rows.forEach((rec) => { byTopic[rec.topic_id] = rec; });
-      const topics = TOPICS.map((t) => ({ id: t.id, title: t.title, subtitle: t.subtitle, status: statusOf(byTopic[t.id]) }));
-      return res.render('training', { title: 'Safety Training', isAdmin: false, topics, drivers: null, matrix: null });
+      const topics = TOPICS.map((t) => ({ id: t.id, category: t.category, title: t.title, subtitle: t.subtitle, status: statusOf(byTopic[t.id]) }));
+      return res.render('training', { title: 'Training', isAdmin: false, topics, groups: groupByCategory(topics), drivers: null, matrix: null });
     }
 
     const dr = await query('SELECT id, name FROM drivers ORDER BY name');
@@ -63,8 +63,8 @@ router.get('/', requireLogin, async (req, res) => {
       driver: d,
       cells: TOPICS.map((t) => statusOf(recOf[d.id + ':' + t.id])),
     }));
-    const topics = TOPICS.map((t) => ({ id: t.id, title: t.title, subtitle: t.subtitle }));
-    res.render('training', { title: 'Safety Training', isAdmin: true, topics, drivers: dr.rows, matrix });
+    const topics = TOPICS.map((t) => ({ id: t.id, category: t.category, title: t.title, subtitle: t.subtitle }));
+    res.render('training', { title: 'Training', isAdmin: true, topics, groups: groupByCategory(topics), drivers: dr.rows, matrix });
   } catch (err) {
     console.error('[training] GET / failed:', err);
     res.status(500).send('Training could not be loaded. Please tell the office.');
