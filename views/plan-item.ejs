@@ -3,6 +3,7 @@
 <style>
   .wrap { display:flex; flex-wrap:wrap; gap:22px; align-items:flex-start; }
   .rail { width:200px; flex:none; }
+  .box { border:1px solid #ddd; border-radius:8px; padding:8px 10px; margin-bottom:12px; }
   .rail a { display:block; padding:6px 8px; border-radius:6px; color:inherit; text-decoration:none; }
   .rail a:hover { background:#f0f0f0; }
   .rail a.cur { background:#e8f5e9; font-weight:700; }
@@ -29,14 +30,29 @@
 <p><a href="/plan?year=<%= item.plan_year %>">← Plan home (<%= item.plan_year %>)</a></p>
 
 <div class="wrap">
+  <% const railActive = rail.filter((it) => !['done', 'missed'].includes(it.status)); %>
+  <% const railDone = rail.filter((it) => ['done', 'missed'].includes(it.status)); %>
   <div class="rail">
-    <strong><%= item.plan_year %> items</strong>
-    <% rail.forEach((it) => { %>
-      <a href="/plan/items/<%= it.id %>" class="<%= it.id === item.id ? 'cur' : '' %>">
-        <%= it.title %><br>
-        <span class="rp"><% if (it.progress) { %><%= it.progress.pct %>% · <%= money(it.progress.actual) %><% } else { %><%= statusLabels[it.status] || it.status %><% } %></span>
-      </a>
-    <% }) %>
+    <div class="box">
+      <strong>진행 중 (<%= railActive.length %>)</strong>
+      <% railActive.forEach((it) => { %>
+        <a href="/plan/items/<%= it.id %>" class="<%= it.id === item.id ? 'cur' : '' %>">
+          <%= it.title %><br>
+          <span class="rp"><% if (it.progress) { %><%= it.progress.pct %>% · <%= money(it.progress.actual) %><% } else { %><%= statusLabels[it.status] || it.status %><% } %></span>
+        </a>
+      <% }) %>
+      <% if (!railActive.length) { %><div class="rp">없음</div><% } %>
+    </div>
+    <div class="box">
+      <strong>완료 기록 (<%= railDone.length %>)</strong>
+      <% railDone.forEach((it) => { %>
+        <a href="/plan/items/<%= it.id %>" class="<%= it.id === item.id ? 'cur' : '' %>">
+          <%= it.title %><br>
+          <span class="rp"><%= statusLabels[it.status] || it.status %><% if (it.created_at) { %> · 구상 <%= fmtDate(it.created_at) %><% } %><% if (it.completed_at) { %> · 완료 <%= fmtDate(it.completed_at) %><% } %></span>
+        </a>
+      <% }) %>
+      <% if (!railDone.length) { %><div class="rp">아직 없음</div><% } %>
+    </div>
   </div>
 
   <div class="main">
@@ -44,6 +60,7 @@
     <% if (item.priority != null) { %><span class="badge">우선순위 <%= item.priority %></span><% } %>
     <% if (item.is_auto) { %><span class="badge">자동이체</span><% } %>
     <% if (progress && progress.behindMonths >= 0.5) { %><span class="badge behind">약 <%= progress.behindMonths.toFixed(1) %>개월분 뒤처짐</span><% } %></h1>
+    <p class="muted" style="margin-top:-6px;">구상 <%= item.created_at ? fmtDate(item.created_at) : '—' %><% if (item.completed_at) { %> · 완료 <%= fmtDate(item.completed_at) %><% } %></p>
 
     <% if (notice) { %><p style="background:#e8f5e9;border:1px solid #a5d6a7;padding:8px 12px;border-radius:6px;"><%= notice %></p><% } %>
     <% if (error) { %><p style="background:#fdecea;border:1px solid #ef9a9a;padding:8px 12px;border-radius:6px;"><%= error %></p><% } %>
