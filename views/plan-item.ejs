@@ -1,0 +1,140 @@
+<% const framed = false; %>
+<%- include('partials/header', { title: item.title, framed }) %>
+<style>
+  .wrap { display:flex; flex-wrap:wrap; gap:22px; align-items:flex-start; }
+  .rail { width:200px; flex:none; }
+  .rail a { display:block; padding:6px 8px; border-radius:6px; color:inherit; text-decoration:none; }
+  .rail a:hover { background:#f0f0f0; }
+  .rail a.cur { background:#e8f5e9; font-weight:700; }
+  .rail .rp { font-size:12px; color:#666; }
+  .main { flex:1; min-width:280px; }
+  .panel { position:sticky; top:8px; background:#fff; border:2px solid #2e7d32; border-radius:8px; padding:12px 14px; z-index:5; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px 18px; }
+  .k { font-size:12px; color:#666; }
+  .v { font-size:17px; font-weight:700; }
+  .badge { display:inline-block; font-size:12px; border:1px solid #bbb; border-radius:10px; padding:1px 8px; color:#444; }
+  .badge.behind { border-color:#ef6c00; color:#e65100; font-weight:700; }
+  .entry { border-bottom:1px solid #e5e5e5; padding:8px 0; }
+  .muted { color:#666; font-size:13px; }
+  .pos { color:#2e7d32; } .neg { color:#c62828; }
+  table.mo { border-collapse:collapse; margin:8px 0 16px; }
+  table.mo th, table.mo td { border-bottom:1px solid #e5e5e5; padding:4px 10px; text-align:right; font-size:14px; }
+  table.mo th:first-child, table.mo td:first-child { text-align:left; }
+  form.inline label { display:block; font-size:12px; color:#666; margin-top:8px; }
+  form.inline input[type=text], form.inline input[type=number], form.inline input[type=date],
+  form.inline select, form.inline textarea { width:100%; max-width:520px; padding:6px; box-sizing:border-box; }
+  textarea { min-height:48px; }
+</style>
+
+<p><a href="/plan?year=<%= item.plan_year %>">← Plan home (<%= item.plan_year %>)</a></p>
+
+<div class="wrap">
+  <div class="rail">
+    <strong><%= item.plan_year %> items</strong>
+    <% rail.forEach((it) => { %>
+      <a href="/plan/items/<%= it.id %>" class="<%= it.id === item.id ? 'cur' : '' %>">
+        <%= it.title %><br>
+        <span class="rp"><% if (it.progress) { %><%= it.progress.pct %>% · <%= money(it.progress.actual) %><% } else { %><%= statusLabels[it.status] || it.status %><% } %></span>
+      </a>
+    <% }) %>
+  </div>
+
+  <div class="main">
+    <h1 style="margin-top:0;"><%= item.title %> <span class="badge"><%= statusLabels[item.status] || item.status %></span>
+    <% if (progress && progress.behindMonths >= 0.5) { %><span class="badge behind">약 <%= progress.behindMonths.toFixed(1) %>개월분 뒤처짐</span><% } %></h1>
+
+    <% if (notice) { %><p style="background:#e8f5e9;border:1px solid #a5d6a7;padding:8px 12px;border-radius:6px;"><%= notice %></p><% } %>
+    <% if (error) { %><p style="background:#fdecea;border:1px solid #ef9a9a;padding:8px 12px;border-radius:6px;"><%= error %></p><% } %>
+
+    <div class="panel">
+      <div class="grid">
+        <div><div class="k">목표 (Target)</div><div class="v" style="font-size:15px;"><%= item.target_text || '—' %></div>
+        <% if (progress) { %><div class="muted"><%= money(progress.target) %></div><% } %></div>
+        <% if (progress) { %>
+        <div><div class="k">월 목표 / 주 목표</div><div class="v" style="font-size:15px;"><%= money(progress.target / 12) %> / <%= money(progress.target / 52) %></div></div>
+        <div><div class="k">실적 누계 (Actual)</div><div class="v"><%= money(total) %></div><div class="muted"><%= progress.pct %>% of target</div></div>
+        <div><div class="k">발란스 (vs 기대치)</div><div class="v <%= progress.balance >= 0 ? 'pos' : 'neg' %>"><%= money(progress.balance) %></div><div class="muted">기대치 <%= money(progress.expected) %> · 시간 경과 <%= progress.timePct %>%</div></div>
+        <div><div class="k">예상 달성일 (at this pace)</div><div class="v" style="font-size:15px;"><% if (progress.projected === 'done') { %>달성 완료<% } else if (progress.projected) { %><%= fmtDate(progress.projected) %><% } else { %>—<% } %></div></div>
+        <% } else { %>
+        <div><div class="k">실적 기록</div><div class="v" style="font-size:15px;"><%= entries.length %>건</div></div>
+        <% } %>
+      </div>
+      <div style="margin-top:8px;"><span class="k">이유 (Reason):</span> <%= item.reason || '—' %></div>
+      <% if (item.actual_text) { %><div style="margin-top:4px;"><span class="k">실적 메모:</span> <%= item.actual_text %></div><% } %>
+      <% if (item.variance_reason) { %><div style="margin-top:4px;"><span class="k">맞거나 어긋난 이유:</span> <%= item.variance_reason %></div><% } %>
+    </div>
+
+    <% if (monthly.length) { %>
+    <h2>월별 집계 (자동)</h2>
+    <table class="mo">
+      <thead><tr><th>Month</th><th>Amount</th><th>Entries</th><th>Cumulative</th></tr></thead>
+      <tbody>
+        <% monthly.forEach((m) => { %>
+          <tr><td><%= m.ym %></td><td><%= money(m.total) %></td><td><%= m.n %></td><td><%= money(m.cum) %></td></tr>
+        <% }) %>
+      </tbody>
+    </table>
+    <% } %>
+
+    <h2>진행 기록 추가</h2>
+    <form class="inline" method="post" action="/plan/items/<%= item.id %>/entries" style="border:1px solid #ddd;border-radius:8px;padding:12px;max-width:640px;">
+      <label>Date (움직인 날)</label>
+      <input type="date" name="entry_date">
+      <label>Amount (금액 — 없으면 비워둬요)</label>
+      <input type="number" step="0.01" name="amount">
+      <label>Note — 무슨 일이 있었는지, 미진하면 그 이유</label>
+      <textarea name="note" placeholder="예: 11월 자동이체 완료 / 이번 달은 수리비 때문에 절반만"></textarea>
+      <p><button type="submit">Add progress</button></p>
+    </form>
+
+    <h2>일일 진행상황</h2>
+    <% if (!entries.length) { %><p class="muted">아직 기록이 없어요. 돈이 움직이거나 일이 진행된 날, 한 줄씩 쌓으면 됩니다.</p><% } %>
+    <% entries.forEach((e) => { %>
+      <div class="entry">
+        <span class="muted"><%= fmtDate(e.entry_date) %></span>
+        <% if (e.amount != null) { %><strong><%= money(e.amount) %></strong><% } %>
+        <a class="muted" href="/plan/entries/<%= e.id %>/delete" style="float:right;">delete</a>
+        <div style="white-space:pre-wrap;"><%= e.note || '' %></div>
+        <details>
+          <summary class="muted">Edit</summary>
+          <form class="inline" method="post" action="/plan/entries/<%= e.id %>/edit">
+            <label>Date</label>
+            <input type="date" name="entry_date" value="<%= e.entry_date ? fmtDate(e.entry_date) : '' %>">
+            <label>Amount</label>
+            <input type="number" step="0.01" name="amount" value="<%= e.amount != null ? e.amount : '' %>">
+            <label>Note</label>
+            <textarea name="note"><%= e.note || '' %></textarea>
+            <p><button type="submit">Save</button></p>
+          </form>
+        </details>
+      </div>
+    <% }) %>
+
+    <details style="margin-top:20px;">
+      <summary class="muted">Edit this plan item (목표·이유·상태)</summary>
+      <form class="inline" method="post" action="/plan/items/<%= item.id %>/edit" style="max-width:640px;">
+        <input type="hidden" name="back" value="item">
+        <label>Title</label>
+        <input type="text" name="title" value="<%= item.title %>" required>
+        <label>Target (text)</label>
+        <input type="text" name="target_text" value="<%= item.target_text || '' %>">
+        <label>Target amount (numbers only, optional)</label>
+        <input type="number" step="0.01" name="target_amount" value="<%= item.target_amount != null ? item.target_amount : '' %>">
+        <label>Reason</label>
+        <textarea name="reason"><%= item.reason || '' %></textarea>
+        <label>Actual (narrative)</label>
+        <textarea name="actual_text"><%= item.actual_text || '' %></textarea>
+        <label>Why it hit / missed</label>
+        <textarea name="variance_reason"><%= item.variance_reason || '' %></textarea>
+        <label>Status</label>
+        <select name="status">
+          <% statuses.forEach((s) => { %><option value="<%= s %>" <%= item.status === s ? 'selected' : '' %>><%= statusLabels[s] %></option><% }) %>
+        </select>
+        <p><button type="submit">Save</button>
+        · <a href="/plan/items/<%= item.id %>/delete">Delete this item</a></p>
+      </form>
+    </details>
+  </div>
+</div>
+
+<%- include('partials/footer', { framed }) %>
