@@ -767,3 +767,19 @@ CREATE TABLE IF NOT EXISTS plan_entries (
   note TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Planning room v3 (2026-11-29): funding priority + auto-transfer
+-- flag per plan item. When the remaining pool runs short, items are
+-- funded in priority order; auto items are always covered first and
+-- non-auto items hold to the next week/month. Seed defaults fill only
+-- rows whose priority is still NULL (boot-safe; never overrides the
+-- owner's own adjustments in the priority table).
+ALTER TABLE plan_items ADD COLUMN IF NOT EXISTS priority INT;
+ALTER TABLE plan_items ADD COLUMN IF NOT EXISTS is_auto BOOLEAN NOT NULL DEFAULT false;
+UPDATE plan_items SET priority = 1, is_auto = true WHERE plan_year = 2027 AND title = '세금 적립' AND priority IS NULL;
+UPDATE plan_items SET priority = 2, is_auto = true WHERE plan_year = 2027 AND title = '비상금' AND priority IS NULL;
+UPDATE plan_items SET priority = 3, is_auto = true WHERE plan_year = 2027 AND title = '트럭 펀드' AND priority IS NULL;
+UPDATE plan_items SET priority = 4, is_auto = true WHERE plan_year = 2027 AND title = '은퇴' AND priority IS NULL;
+UPDATE plan_items SET priority = 5, is_auto = true WHERE plan_year = 2027 AND title = '집 펀드' AND priority IS NULL;
+UPDATE plan_items SET priority = 6, is_auto = true WHERE plan_year = 2027 AND title = '샵 펀드' AND priority IS NULL;
+UPDATE plan_items SET priority = 7, is_auto = true WHERE plan_year = 2027 AND title = '개인 바구니' AND priority IS NULL;
