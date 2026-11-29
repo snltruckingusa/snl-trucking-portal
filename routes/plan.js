@@ -12,7 +12,7 @@ const router = express.Router();
 
 const STATUSES = ['planned', 'doing', 'done', 'missed', 'changed'];
 const STATUS_LABELS = { planned: 'Planned', doing: 'In progress', done: 'Done', missed: 'Missed', changed: 'Changed' };
-const KINDS = ['daily', 'weekly', 'monthly'];
+const KINDS = ['daily', 'monthly'];
 const KIND_LABELS = { daily: 'Daily memo', weekly: 'Weekly report', monthly: 'Monthly report' };
 
 function cleanText(v, max) { return String(v == null ? '' : v).slice(0, max); }
@@ -60,6 +60,47 @@ function computeProgress(targetAmount, actualTotal, planYear, today) {
   return { target, actual, expected, balance, behindMonths, pct, timePct: Math.round(frac * 100), projected };
 }
 
+// The year's money flow, read from the Ledger (the CPA's categorized
+// bank data — read-only here; the plan itself stays private). Expense
+// categories fold into the five groups the owner watches.
+const FLOW_GROUPS = [
+  { key: 'driver', label: '기사 페이 (Driver Pay)', cats: ['Driver Pay'] },
+  { key: 'fuel', label: '주유 (Fuel)', cats: ['Fuel', 'Fuel (TCS prepaid)'] },
+  { key: 'insurance', label: '보험 (Insurance)', cats: ['Insurance'] },
+  { key: 'maint', label: '정비 (Repairs & Parts)', cats: ['Repairs & Maintenance', 'Parts & Supplies'] },
+];
+function groupExpenses(catRows) {
+  const groups = FLOW_GROUPS.map((g) => ({ key: g.key, label: g.label, total: 0 }));
+  let other = 0;
+  for (const r of catRows || []) {
+    const idx = FLOW_GROUPS.findIndex((g) => g.cats.includes(r.category));
+    if (idx >= 0) groups[idx].total += r.total; else other += r.total;
+  }
+  groups.push({ key: 'other', label: '기타 (Other)', total: other });
+  return groups;
+}
+
+async function loadFlow(year) {
+  const sumRes = await db.query(
+    `SELECT basket, COALESCE(SUM(amount), 0)::float AS total
+       FROM ledger_transactions
+      WHERE date_part('year', txn_date) = $1 AND basket IN ('income', 'expense')
+      GROUP BY 1`, [year]);
+  let income = 0, expenses = 0;
+  for (const r of sumRes.rows) {
+    if (r.basket === 'income') income = r.total;
+    if (r.basket === 'expense') expenses = r.total; // negative
+  }
+  const catRes = await db.query(
+    `SELECT category, COALESCE(SUM(amount), 0)::float AS total
+       FROM ledger_transactions
+      WHERE basket = 'expense' AND date_part('year', txn_date) = $1
+      GROUP BY 1`, [year]);
+  const asOfRes = await db.query(
+    `SELECT MAX(txn_date) AS d FROM ledger_transactions WHERE date_part('year', txn_date) = $1`, [year]);
+  return { income, expenses, pool: income + expenses, groups: groupExpenses(catRes.rows), asOf: asOfRes.rows[0] ? asOfRes.rows[0].d : null };
+}
+
 // Items of one plan year with their entry totals and progress.
 async function loadYearItems(year) {
   const itemsRes = await db.query(
@@ -92,10 +133,37 @@ router.get('/', requireAdmin, async (req, res, next) => {
       behindCount: moneyItems.filter((it) => it.progress.behindMonths >= 0.5).length,
     } : null;
     if (overall) overall.pct = Math.max(0, Math.min(100, Math.round((overall.actual / overall.target) * 100)));
+    const flow = await loadFlow(year);
+    flow.allocated = moneyItems.reduce((s, it) => s + (it.entryTotal || 0), 0);
+    flow.poolLeft = flow.pool - flow.allocated;
+    // Latest month's pool allocation shares (who took what, and who
+    // therefore starved) from the items' own progress entries.
+    const shareRes = await db.query(
+      `SELECT to_char(e.entry_date, 'YYYY-MM') AS ym, e.item_id,
+              COALESCE(SUM(e.amount), 0)::float AS total
+         FROM plan_entries e JOIN plan_items i ON i.id = e.item_id
+        WHERE i.plan_year = $1 GROUP BY 1, 2 ORDER BY 1`, [year]);
+    let shares = null;
+    if (shareRes.rows.length) {
+      const latestYm = shareRes.rows[shareRes.rows.length - 1].ym;
+      const rows = shareRes.rows.filter((r) => r.ym === latestYm && r.total > 0);
+      const tot = rows.reduce((s, r) => s + r.total, 0);
+      if (tot > 0) {
+        shares = { ym: latestYm, total: tot, rows: rows.map((r) => {
+          const it = items.find((x) => x.id === r.item_id);
+          return { title: it ? it.title : ('#' + r.item_id), amount: r.total, pct: Math.round((r.total / tot) * 100) };
+        }).sort((a, b) => b.amount - a.amount) };
+      }
+    }
+    const priorityItems = moneyItems.slice().sort((a, b) => {
+      const pa = a.priority == null ? 999 : a.priority;
+      const pb = b.priority == null ? 999 : b.priority;
+      return pa - pb || a.sort - b.sort;
+    });
     const notesRes = await db.query(
       'SELECT * FROM plan_notes ORDER BY note_date DESC, id DESC LIMIT 90');
     res.render('plan', {
-      title: 'Plan', years, year, items, overall,
+      title: 'Plan', years, year, items, overall, flow, shares, priorityItems,
       notes: notesRes.rows,
       statuses: STATUSES, statusLabels: STATUS_LABELS,
       kinds: KINDS, kindLabels: KIND_LABELS,
@@ -159,18 +227,43 @@ router.post('/items/:id/edit', requireAdmin, async (req, res) => {
     const title = cleanText(req.body.title, 120).trim();
     if (!title) return res.redirect('/plan?year=' + year + '&error=' + encodeURIComponent('A title is required.'));
     const status = STATUSES.includes(req.body.status) ? req.body.status : 'planned';
+    const prio = parseInt(req.body.priority, 10);
     await db.query(
       `UPDATE plan_items
           SET title = $1, target_text = $2, target_amount = $3, reason = $4,
-              actual_text = $5, variance_reason = $6, status = $7, updated_at = now()
-        WHERE id = $8`,
+              actual_text = $5, variance_reason = $6, status = $7,
+              priority = $8, is_auto = $9, updated_at = now()
+        WHERE id = $10`,
       [title, cleanText(req.body.target_text, 200), cleanAmount(req.body.target_amount),
        cleanText(req.body.reason, 2000), cleanText(req.body.actual_text, 2000),
-       cleanText(req.body.variance_reason, 2000), status, req.params.id]);
+       cleanText(req.body.variance_reason, 2000), status,
+       Number.isFinite(prio) && prio > 0 ? prio : null,
+       req.body.is_auto === 'on', req.params.id]);
     const back = req.body.back === 'item' ? '/plan/items/' + req.params.id : '/plan?year=' + year;
     res.redirect(back + (back.includes('?') ? '&' : '?') + 'notice=' + encodeURIComponent('Plan item saved.'));
   } catch (err) {
     res.redirect('/plan?error=' + encodeURIComponent('Save failed: ' + err.message));
+  }
+});
+
+// Save the priority table (rank + auto-transfer flag per money item).
+// When the pool runs short, items are funded top-down; non-auto items
+// hold to the next week/month instead of alarming.
+router.post('/priorities', requireAdmin, async (req, res) => {
+  const year = cleanYear(req.body.plan_year, 2027);
+  try {
+    const ids = Object.keys(req.body)
+      .filter((k) => k.startsWith('prio_'))
+      .map((k) => k.slice(5))
+      .filter((s) => /^\d+$/.test(s));
+    for (const id of ids) {
+      const prio = parseInt(req.body['prio_' + id], 10);
+      await db.query('UPDATE plan_items SET priority = $1, is_auto = $2, updated_at = now() WHERE id = $3',
+        [Number.isFinite(prio) && prio > 0 ? prio : null, req.body['auto_' + id] === 'on', id]);
+    }
+    res.redirect('/plan?year=' + year + '&notice=' + encodeURIComponent('Priorities saved.'));
+  } catch (err) {
+    res.redirect('/plan?year=' + year + '&error=' + encodeURIComponent('Save failed: ' + err.message));
   }
 });
 
@@ -305,3 +398,4 @@ router.post('/notes/:id/delete', requireAdmin, async (req, res) => {
 
 module.exports = router;
 module.exports.computeProgress = computeProgress;
+module.exports.groupExpenses = groupExpenses;
