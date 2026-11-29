@@ -1,0 +1,12 @@
+<% const framed = false; %>
+<%- include('partials/header', { title: typeof title !== 'undefined' ? title : 'Delete', framed }) %>
+
+<h1><%= title %></h1>
+<p>Really delete <%= what %>? This cannot be undone.</p>
+
+<form method="post" action="<%= postUrl %>">
+  <button type="submit">Delete</button>
+  · <a href="<%= backUrl %>">Cancel</a>
+</form>
+
+<%- include('partials/footer', { framed }) %>

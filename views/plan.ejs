@@ -1,0 +1,108 @@
+<% const framed = false; %>
+<%- include('partials/header', { title: 'Plan', framed }) %>
+<style>
+  .cards { display:flex; flex-wrap:wrap; gap:10px; margin:12px 0; }
+  .item { border:1px solid #ddd; border-radius:8px; padding:12px 14px; margin:10px 0; }
+  .item h3 { margin:0 0 6px; font-size:16px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:8px 18px; }
+  .k { font-size:12px; color:#666; }
+  .badge { display:inline-block; font-size:12px; border:1px solid #bbb; border-radius:10px; padding:1px 8px; color:#444; }
+  .note { border-bottom:1px solid #e5e5e5; padding:8px 0; }
+  .muted { color:#666; font-size:13px; }
+  form.inline label { display:block; font-size:12px; color:#666; margin-top:8px; }
+  form.inline input[type=text], form.inline input[type=number], form.inline input[type=date],
+  form.inline select, form.inline textarea { width:100%; max-width:520px; padding:6px; box-sizing:border-box; }
+  textarea { min-height:56px; }
+</style>
+
+<h1>Plan — 계획의 방</h1>
+<p>The year's plan, kept like a diary: every item carries its <strong>target</strong>, the
+<strong>reason</strong> behind it, the <strong>actual</strong>, and <strong>why</strong> it hit or missed.
+Daily memos pile up below; at year-end, plan and actual stand side by side.</p>
+
+<% if (notice) { %><p style="background:#e8f5e9;border:1px solid #a5d6a7;padding:8px 12px;border-radius:6px;"><%= notice %></p><% } %>
+<% if (error) { %><p style="background:#fdecea;border:1px solid #ef9a9a;padding:8px 12px;border-radius:6px;"><%= error %></p><% } %>
+
+<p>Year:
+  <% years.forEach((y) => { %>
+    <% if (y === year) { %><strong><%= y %></strong><% } else { %><a href="/plan?year=<%= y %>"><%= y %></a><% } %> ·
+  <% }) %>
+  <strong><%= year %></strong> plan below.
+</p>
+
+<h2>Today's memo</h2>
+<form class="inline" method="post" action="/plan/notes" style="border:1px solid #ddd;border-radius:8px;padding:12px;max-width:640px;">
+  <label>Date</label>
+  <input type="date" name="note_date">
+  <label>Type</label>
+  <select name="kind">
+    <% kinds.forEach((k) => { %><option value="<%= k %>"><%= kindLabels[k] %></option><% }) %>
+  </select>
+  <label>Memo — what happened, what was decided, and why</label>
+  <textarea name="body" required placeholder="한두 줄이면 충분해요. 결정이 있는 날은 이유까지."></textarea>
+  <p><button type="submit">Save memo</button></p>
+</form>
+
+<h2><%= year %> plan — plan vs actual</h2>
+<% if (!items.length) { %><p class="muted">No plan items for <%= year %> yet — add the first one below.</p><% } %>
+<% items.forEach((it) => { %>
+  <div class="item">
+    <h3><%= it.title %> <span class="badge"><%= statusLabels[it.status] || it.status %></span></h3>
+    <div class="grid">
+      <div><div class="k">Target</div><div><%= it.target_text || '—' %><% if (it.target_amount != null) { %> (<%= money(it.target_amount) %>)<% } %></div></div>
+      <div><div class="k">Reason</div><div><%= it.reason || '—' %></div></div>
+      <div><div class="k">Actual</div><div><%= it.actual_text || '—' %></div></div>
+      <div><div class="k">Why it hit / missed</div><div><%= it.variance_reason || '—' %></div></div>
+    </div>
+    <details style="margin-top:8px;">
+      <summary class="muted">Edit</summary>
+      <form class="inline" method="post" action="/plan/items/<%= it.id %>/edit">
+        <label>Title</label>
+        <input type="text" name="title" value="<%= it.title %>" required>
+        <label>Target (text)</label>
+        <input type="text" name="target_text" value="<%= it.target_text || '' %>">
+        <label>Target amount (numbers only, optional)</label>
+        <input type="number" step="0.01" name="target_amount" value="<%= it.target_amount != null ? it.target_amount : '' %>">
+        <label>Reason</label>
+        <textarea name="reason"><%= it.reason || '' %></textarea>
+        <label>Actual</label>
+        <textarea name="actual_text"><%= it.actual_text || '' %></textarea>
+        <label>Why it hit / missed</label>
+        <textarea name="variance_reason"><%= it.variance_reason || '' %></textarea>
+        <label>Status</label>
+        <select name="status">
+          <% statuses.forEach((s) => { %><option value="<%= s %>" <%= it.status === s ? 'selected' : '' %>><%= statusLabels[s] %></option><% }) %>
+        </select>
+        <p><button type="submit">Save</button>
+        · <a href="/plan/items/<%= it.id %>/delete">Delete this item</a></p>
+      </form>
+    </details>
+  </div>
+<% }) %>
+
+<h2>Add a plan item</h2>
+<form class="inline" method="post" action="/plan/items" style="border:1px solid #ddd;border-radius:8px;padding:12px;max-width:640px;">
+  <input type="hidden" name="plan_year" value="<%= year %>">
+  <label>Title</label>
+  <input type="text" name="title" required>
+  <label>Target (text)</label>
+  <input type="text" name="target_text" placeholder="예: 연 $45,000 (월 $3,750) / 2027년 6월">
+  <label>Target amount (numbers only, optional)</label>
+  <input type="number" step="0.01" name="target_amount">
+  <label>Reason</label>
+  <textarea name="reason"></textarea>
+  <p><button type="submit">Add item</button></p>
+</form>
+
+<h2>Diary — memos &amp; reports</h2>
+<% if (!notes.length) { %><p class="muted">No memos yet.</p><% } %>
+<% notes.forEach((n) => { %>
+  <div class="note">
+    <span class="muted"><%= fmtDate(n.note_date) %></span>
+    <span class="badge"><%= kindLabels[n.kind] || n.kind %></span>
+    <a class="muted" href="/plan/notes/<%= n.id %>/delete" style="float:right;">delete</a>
+    <div style="white-space:pre-wrap;"><%= n.body %></div>
+  </div>
+<% }) %>
+
+<%- include('partials/footer', { framed }) %>
