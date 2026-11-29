@@ -680,3 +680,77 @@ CREATE TABLE IF NOT EXISTS settlement_confirms (
 -- was DELIVERED, not the week it was picked up. Stamped when the
 -- progress advances to delivered; older loads fall back to load_date.
 ALTER TABLE loads ADD COLUMN IF NOT EXISTS delivered_on DATE;
+
+-- Planning room (2026-11-29): the owner's plan-vs-actual diary.
+-- plan_items carry target / reason / actual / variance reason for a
+-- plan year; plan_notes are dated diary memos (daily / weekly /
+-- monthly). Seed rows insert only when missing (boot-safe).
+CREATE TABLE IF NOT EXISTS plan_items (
+  id SERIAL PRIMARY KEY,
+  plan_year INT NOT NULL,
+  sort INT NOT NULL DEFAULT 0,
+  title TEXT NOT NULL,
+  target_text TEXT,
+  target_amount NUMERIC(12,2),
+  reason TEXT,
+  actual_text TEXT,
+  variance_reason TEXT,
+  status TEXT NOT NULL DEFAULT 'planned',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS plan_notes (
+  id SERIAL PRIMARY KEY,
+  note_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  kind TEXT NOT NULL DEFAULT 'daily',
+  body TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO plan_items (plan_year, sort, title, target_text, target_amount, reason)
+SELECT 2027, 1, '세금 적립', '연 $45,000 (월 $3,750)', 45000, '세금은 미리 떼어놔야 연말에 안 흔들린다'
+WHERE NOT EXISTS (SELECT 1 FROM plan_items WHERE plan_year = 2027 AND title = '세금 적립');
+INSERT INTO plan_items (plan_year, sort, title, target_text, target_amount, reason)
+SELECT 2027, 2, '비상금', '연 $30,000 (월 $2,500, 잔고 $50,000까지)', 30000, '큰 수리 한 번에 회사가 안 휘청이게'
+WHERE NOT EXISTS (SELECT 1 FROM plan_items WHERE plan_year = 2027 AND title = '비상금');
+INSERT INTO plan_items (plan_year, sort, title, target_text, target_amount, reason)
+SELECT 2027, 3, '트럭 펀드', '연 $100,000 (월 $8,333)', 100000, '다음 트럭은 대출 없이 현금으로. 속도는 보험 허용에 맞춤'
+WHERE NOT EXISTS (SELECT 1 FROM plan_items WHERE plan_year = 2027 AND title = '트럭 펀드');
+INSERT INTO plan_items (plan_year, sort, title, target_text, target_amount, reason)
+SELECT 2027, 4, '은퇴', '연 $36,000 (IRA $12,000 + Solo 401(k) $24,000)', 36000, '지수만으로. SSA 크레딧 39/40이라 급여 구조와 연결'
+WHERE NOT EXISTS (SELECT 1 FROM plan_items WHERE plan_year = 2027 AND title = '은퇴');
+INSERT INTO plan_items (plan_year, sort, title, target_text, target_amount, reason)
+SELECT 2027, 5, '집 펀드', '연 $30,000 (월 $2,500)', 30000, '2029 Johns Creek 다운 $130,000 목표, 3년 적립'
+WHERE NOT EXISTS (SELECT 1 FROM plan_items WHERE plan_year = 2027 AND title = '집 펀드');
+INSERT INTO plan_items (plan_year, sort, title, target_text, target_amount, reason)
+SELECT 2027, 6, '샵 펀드', '연 $15,000 (월 $1,250)', 15000, '2028 샵 구매'
+WHERE NOT EXISTS (SELECT 1 FROM plan_items WHERE plan_year = 2027 AND title = '샵 펀드');
+INSERT INTO plan_items (plan_year, sort, title, target_text, target_amount, reason)
+SELECT 2027, 7, '개인 바구니', '연 $4,000 (월 $333)', 4000, '은퇴 돈과 합산 금지, 3년 안에 쓸 돈은 넣지 않음'
+WHERE NOT EXISTS (SELECT 1 FROM plan_items WHERE plan_year = 2027 AND title = '개인 바구니');
+INSERT INTO plan_items (plan_year, sort, title, target_text, target_amount, reason)
+SELECT 2027, 8, 'Fidelity 시작 + 자동이체 개시', '2027년 1월', NULL, '구분은 자동이체 날짜 고정으로 지킨다 — 손으로 옮기지 않기'
+WHERE NOT EXISTS (SELECT 1 FROM plan_items WHERE plan_year = 2027 AND title = 'Fidelity 시작 + 자동이체 개시');
+INSERT INTO plan_items (plan_year, sort, title, target_text, target_amount, reason)
+SELECT 2027, 9, 'Green·Darrell 페이 55/45 전환', '2027년 1월', NULL, '근속 1년 도달'
+WHERE NOT EXISTS (SELECT 1 FROM plan_items WHERE plan_year = 2027 AND title = 'Green·Darrell 페이 55/45 전환');
+INSERT INTO plan_items (plan_year, sort, title, target_text, target_amount, reason)
+SELECT 2027, 10, '트럭 6호 구매', '2027년 6월 (펀드 $50,000 도달 + 보험 허용 시)', NULL, '기사 6명 체제의 전제'
+WHERE NOT EXISTS (SELECT 1 FROM plan_items WHERE plan_year = 2027 AND title = '트럭 6호 구매');
+INSERT INTO plan_items (plan_year, sort, title, target_text, target_amount, reason)
+SELECT 2027, 11, 'Eric 역할 전환 (운전 → 관리)', '2027년 8월~', NULL, '은퇴가 아니라 역할 전환. 전제: 기사 6명 체제 + 장기 다운 트럭 없음'
+WHERE NOT EXISTS (SELECT 1 FROM plan_items WHERE plan_year = 2027 AND title = 'Eric 역할 전환 (운전 → 관리)');
+INSERT INTO plan_items (plan_year, sort, title, target_text, target_amount, reason)
+SELECT 2027, 12, '보험 갱신', '2027년 9~10월', NULL, '가격만이 아니라 성장 허용 조건이 병목이라 둘 다 비교'
+WHERE NOT EXISTS (SELECT 1 FROM plan_items WHERE plan_year = 2027 AND title = '보험 갱신');
+INSERT INTO plan_items (plan_year, sort, title, target_text, target_amount, reason)
+SELECT 2027, 13, '준비 — 주식 청산', '2026년 12월 (Jay Park 확인 후, 12/31까지)', NULL, '2027 계획을 깨끗한 상태에서 시작'
+WHERE NOT EXISTS (SELECT 1 FROM plan_items WHERE plan_year = 2027 AND title = '준비 — 주식 청산');
+INSERT INTO plan_items (plan_year, sort, title, target_text, target_amount, reason)
+SELECT 2027, 14, '준비 — Solo 401(k) $4,000 선거 메모', '2026년 12월 31일 마감', NULL, '현금을 묶지 않는 최소 금액으로 선거만 확정'
+WHERE NOT EXISTS (SELECT 1 FROM plan_items WHERE plan_year = 2027 AND title = '준비 — Solo 401(k) $4,000 선거 메모');
+INSERT INTO plan_items (plan_year, sort, title, target_text, target_amount, reason)
+SELECT 2027, 15, '준비 — Jay Park 통합 질문지 발송', '2026년 12월', NULL, 'J&J 존폐, 급여 구조, SSA 크레딧을 한 번에 확정 — 두 번 일 시키지 않기'
+WHERE NOT EXISTS (SELECT 1 FROM plan_items WHERE plan_year = 2027 AND title = '준비 — Jay Park 통합 질문지 발송');
+INSERT INTO plan_notes (note_date, kind, body)
+SELECT DATE '2026-11-29', 'daily', '계획의 방 시작. 2027 계획 초안을 올렸다 — 이유 칸은 Eric 말로 차츰 고쳐나간다. 숫자는 계획, 진짜 기록은 여기서부터 쌓인다.'
+WHERE NOT EXISTS (SELECT 1 FROM plan_notes WHERE body LIKE '계획의 방 시작%');
