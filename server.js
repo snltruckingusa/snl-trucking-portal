@@ -109,6 +109,7 @@ app.use('/ar', require('./routes/ar'));
 app.use('/ap', require('./routes/ap'));
 app.use('/documents', require('./routes/documents'));
 app.use('/dvir', require('./routes/dvir'));
+app.use('/maintenance', require('./routes/maintenance'));
 app.use('/mytruck', require('./routes/mytruck'));
 app.use('/mechanic', require('./routes/mechanic'));
 app.use('/audit', require('./routes/audit'));
