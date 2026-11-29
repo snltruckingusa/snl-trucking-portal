@@ -175,6 +175,10 @@ router.post('/profile-changes/:id/reject', requireLogin, async (req, res) => {
 
 router.post('/upload', requireLogin, uploadMem.single('file'), async (req, res) => {
   const scope = scopedDriverId(req);
+  // Uploads that start on the Getting Started page return there, so a
+  // new driver can work down the checklist in one place. The records
+  // are the same either way — only the landing page differs.
+  const backStart = !!scope && req.body.back === 'start';
   const driver_id = scope || parseInt(req.body.driver_id, 10);
   if (!driver_id || !req.file) return res.redirect('/documents?notice=' + encodeURIComponent('Upload did not go through — please choose the file and try again.'));
   const expiresOn = req.body.expires_on && /^\d{4}-\d{2}-\d{2}$/.test(req.body.expires_on)
@@ -200,7 +204,7 @@ router.post('/upload', requireLogin, uploadMem.single('file'), async (req, res) 
         [driver_id, category]
       )).rows[0];
       if (existing && !uploadReason) {
-        return res.redirect('/documents?notice=' + encodeURIComponent(
+        return res.redirect((backStart ? '/start' : '/documents') + '?notice=' + encodeURIComponent(
           'That document type is already registered — nothing was saved. ' +
           'Check the document on file first; if you still need to add another one, ' +
           'upload again and write the reason when asked.'));
@@ -220,7 +224,8 @@ router.post('/upload', requireLogin, uploadMem.single('file'), async (req, res) 
   const note = scope
     ? 'Document uploaded — it is marked Pending until the owner checks it.'
     : 'Document uploaded.';
-  res.redirect('/documents?driver_id=' + driver_id + '&notice=' + encodeURIComponent(note));
+  const dest = backStart ? '/start?notice=' : '/documents?driver_id=' + driver_id + '&notice=';
+  res.redirect(dest + encodeURIComponent(note));
 });
 
 router.post('/:id/confirm', requireLogin, async (req, res) => {
