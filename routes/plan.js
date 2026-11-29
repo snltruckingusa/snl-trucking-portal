@@ -101,6 +101,21 @@ async function loadFlow(year) {
   return { income, expenses, pool: income + expenses, groups: groupExpenses(catRes.rows), asOf: asOfRes.rows[0] ? asOfRes.rows[0].d : null };
 }
 
+// Years offered in the switcher: every year that has plan items OR
+// ledger data (so past years' flow stays reachable), plus the two
+// anchor years.
+async function loadYears() {
+  const r = await db.query(
+    `SELECT y FROM (
+       SELECT plan_year AS y FROM plan_items
+       UNION
+       SELECT date_part('year', txn_date)::int AS y FROM ledger_transactions
+     ) s ORDER BY 1`);
+  const years = r.rows.map((x) => x.y);
+  for (const y of [2026, 2027]) if (!years.includes(y)) years.push(y);
+  return years.sort((a, b) => a - b);
+}
+
 // Items of one plan year with their entry totals and progress.
 async function loadYearItems(year) {
   const itemsRes = await db.query(
@@ -122,9 +137,8 @@ async function loadYearItems(year) {
 
 router.get('/', requireAdmin, async (req, res, next) => {
   try {
-    const yearsRes = await db.query('SELECT DISTINCT plan_year FROM plan_items ORDER BY 1 DESC');
-    const years = yearsRes.rows.map((r) => r.plan_year);
-    const year = cleanYear(req.query.year, years[0] || 2027);
+    const years = await loadYears();
+    const year = cleanYear(req.query.year, years.includes(2027) ? 2027 : years[years.length - 1] || 2027);
     const items = await loadYearItems(year);
     const moneyItems = items.filter((it) => it.progress);
     const overall = moneyItems.length ? {
@@ -232,7 +246,10 @@ router.post('/items/:id/edit', requireAdmin, async (req, res) => {
       `UPDATE plan_items
           SET title = $1, target_text = $2, target_amount = $3, reason = $4,
               actual_text = $5, variance_reason = $6, status = $7,
-              priority = $8, is_auto = $9, updated_at = now()
+              priority = $8, is_auto = $9, updated_at = now(),
+              completed_at = CASE WHEN $7 = 'done' THEN COALESCE(completed_at, CURRENT_DATE)
+                                  WHEN $7 <> 'done' THEN NULL
+                                  ELSE completed_at END
         WHERE id = $10`,
       [title, cleanText(req.body.target_text, 200), cleanAmount(req.body.target_amount),
        cleanText(req.body.reason, 2000), cleanText(req.body.actual_text, 2000),
