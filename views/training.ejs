@@ -1,9 +1,13 @@
 <%- include('partials/header') %>
 
 <div class="card">
-  <h2>Safety Training</h2>
-  <p class="notice">Short listen-first topics. Press play on each screen and listen, answer two quick checks, and sign — it all happens on one page, and if you get interrupted you can pick up right where you stopped.</p>
-  <% topics.forEach(function(t){ %>
+  <h2>Training</h2>
+  <p class="notice">Short listen-first topics, organized on five shelves — safety is one shelf, not the whole library. Press play on each screen and listen, answer two quick checks, and sign — it all happens on one page, and if you get interrupted you can pick up right where you stopped.</p>
+  <% groups.forEach(function(g){ %>
+  <h3 style="margin:20px 0 2px"><%= g.label %></h3>
+  <div class="notice" style="margin:0 0 4px"><%= g.hint %></div>
+  <% if (!g.topics.length) { %><p class="notice" style="padding:8px 0;border-top:1px solid #ddd">준비 중 — topics coming soon.</p><% } %>
+  <% g.topics.forEach(function(t){ %>
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #ddd">
     <div>
       <div style="font-size:20px;font-weight:bold"><%= t.title %></div>
@@ -23,6 +27,7 @@
       <% } else { %><a class="btn" href="/training/<%= t.id %>">Start</a><% } %>
     </div>
   </div>
+  <% }) %>
   <% }) %>
 </div>
 
