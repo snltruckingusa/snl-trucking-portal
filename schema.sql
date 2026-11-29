@@ -754,3 +754,16 @@ WHERE NOT EXISTS (SELECT 1 FROM plan_items WHERE plan_year = 2027 AND title = '�
 INSERT INTO plan_notes (note_date, kind, body)
 SELECT DATE '2026-11-29', 'daily', '계획의 방 시작. 2027 계획 초안을 올렸다 — 이유 칸은 Eric 말로 차츰 고쳐나간다. 숫자는 계획, 진짜 기록은 여기서부터 쌓인다.'
 WHERE NOT EXISTS (SELECT 1 FROM plan_notes WHERE body LIKE '계획의 방 시작%');
+
+-- Planning room v2 (2026-11-29): per-item progress entries — one row
+-- per movement (date + optional amount + note; the note carries the
+-- reason, especially for a shortfall). Cumulative actuals, monthly
+-- aggregation and plan-vs-time progress are computed from these.
+CREATE TABLE IF NOT EXISTS plan_entries (
+  id SERIAL PRIMARY KEY,
+  item_id INT NOT NULL,
+  entry_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  amount NUMERIC(12,2),
+  note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
