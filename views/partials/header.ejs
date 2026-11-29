@@ -20,7 +20,7 @@
     else if (p.startsWith('/drivers') || p.startsWith('/documents') || p.startsWith('/users')) { sec = 'drivers'; subs = [ ['/drivers', 'All Drivers'], ['/drivers/overview', 'Driver Overview'], ['/documents', 'Documents Review'], ['/users', 'Logins'] ]; }
     else if (p.startsWith('/loads') || p.startsWith('/fuel') || p.startsWith('/receipts') || p.startsWith('/settlement/mpg')) { sec = 'loads'; subs = [ ['/loads', 'Loads'], ['/fuel', 'Fuel'], ['/settlement/mpg', 'MPG'], ['/receipts', 'Receipts'] ]; }
     else if (p.startsWith('/calendar')) { sec = 'calendar'; subs = [ ['/calendar', 'Shared Calendar'] ]; }
-    else if (p.startsWith('/training')) { sec = 'training'; subs = [ ['/training', 'Safety Training'] ]; }
+    else if (p.startsWith('/training')) { sec = 'training'; subs = [ ['/training', 'Training'] ]; }
     else if (p.startsWith('/settlement')) { sec = 'settlement'; subs = [ ['/settlement', 'Weekly Settlement'] ]; }
     else if (p.startsWith('/invoice')) { sec = 'invoice'; subs = [ ['/invoice', 'Weekly Claim'] ]; }
     else if (p.startsWith('/ar')) { sec = 'ar'; subs = [ ['/ar', 'Receivables'] ]; }
@@ -29,17 +29,17 @@
     else if (p.startsWith('/audit') || p.startsWith('/issued')) { sec = 'audit'; subs = [ ['/audit', 'DQF & Vehicle Audit'], ['/issued', 'Issued Items'] ]; }
     else if (p.startsWith('/plan')) { sec = 'plan'; subs = [ ['/plan', 'Plan & Diary'] ]; }
     else if (p.startsWith('/dvir') || p.startsWith('/mytruck') || p.startsWith('/maintenance')) { sec = 'maintenance'; subs = [ ['/mytruck', 'Vehicle Register'], ['/maintenance', 'Maintenance'], ['/dvir', 'Inspections'] ]; }
-    else { sec = 'more'; subs = [ ['/safety', 'Safety Training'], ['/instructions', 'Company Rules'], ['/manual', 'Portal Manual'], ['/rates', 'Rates & Pay'], ['/benefits', 'Benefits'] ]; }
+    else { sec = 'more'; subs = [ ['/instructions', 'Company Rules'], ['/manual', 'Portal Manual'], ['/rates', 'Rates & Pay'], ['/benefits', 'Benefits'] ]; }
   } else if (user && user.role === 'driver') {
     top = [ ['/', 'Home'], ['/loads', 'Loads'], ['/settlement', 'Pay'], ['/mytruck', 'My Truck'], ['/documents', 'My File'], ['/calendar', 'Calendar'], ['/training', 'Training'], ['/more', 'More'] ];
     if (p === '/') { sec = 'home'; subs = [ ['/', 'Home'], ['/safety', 'Safety Training'] ]; }
     else if (p.startsWith('/loads') || p.startsWith('/fuel') || p.startsWith('/settlement/mpg')) { sec = 'loads'; subs = [ ['/loads', 'My Loads'], ['/fuel', 'Fuel'], ['/settlement/mpg', 'MPG'] ]; }
     else if (p.startsWith('/calendar')) { sec = 'calendar'; subs = [ ['/calendar', 'Shared Calendar'] ]; }
-    else if (p.startsWith('/training')) { sec = 'training'; subs = [ ['/training', 'Safety Training'] ]; }
+    else if (p.startsWith('/training')) { sec = 'training'; subs = [ ['/training', 'Training'] ]; }
     else if (p.startsWith('/settlement')) { sec = 'pay'; subs = [ ['/settlement', 'Settlement'] ]; }
     else if (p.startsWith('/documents')) { sec = 'myfile'; subs = [ ['/documents', 'My File'] ]; }
     else if (p.startsWith('/mytruck')) { sec = 'mytruck'; subs = [ ['/mytruck', 'My Truck'] ]; }
-    else { sec = 'more'; subs = [ ['/more', 'More'], ['/safety', 'Safety Training'], ['/instructions', 'Company Rules'], ['/manual', 'Portal Manual'], ['/rates', 'Rates & Pay'], ['/benefits', 'Benefits'] ]; }
+    else { sec = 'more'; subs = [ ['/more', 'More'], ['/instructions', 'Company Rules'], ['/manual', 'Portal Manual'], ['/rates', 'Rates & Pay'], ['/benefits', 'Benefits'] ]; }
   } else if (user && user.role === 'cpa') {
     // CPA frame: accounting sections only, all read-only (the server
     // middleware fences the role to GETs on these paths).
