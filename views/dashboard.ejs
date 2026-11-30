@@ -8,19 +8,39 @@
 
     <h3>Pending loads</h3>
     <% if (!pending.length) { %><p class="notice">No pending loads.</p><% } else { %>
+    <% if (pendingDelivery.length) { %>
+    <h4>배달 진행 중</h4>
     <div class="table-wrap"><table>
-      <tr><th>Date</th><th>Driver</th><th>Container</th><th>Pickup → Delivery</th><th>Amount</th><th></th></tr>
-      <% pending.forEach(function(l){ %>
+      <tr><th>Date</th><th>Driver</th><th>Container</th><th>Pickup → Delivery</th><th>Amount (전반)</th><th></th></tr>
+      <% pendingDelivery.forEach(function(x){ var l = x.load; %>
       <tr>
         <td><%= fmtDate(l.load_date) %></td>
-        <td><%= l.driver_name %></td>
+        <td><%= x.driver_name %></td>
         <td><%= l.container_no || '' %></td>
         <td title="<%= l.delivery || '' %>"><%= l.pickup || '' %> → <% var dp = deliveryParts(l); %><%= dp.company ? dp.company + ', ' + dp.city : dp.city %></td>
-        <td class="num"><%= money(loadTotal(l)) %></td>
+        <td class="num"><%= money(x.leg1) %> <span class="notice">/ <%= money(x.total) %></span></td>
         <td><a class="btn small" href="/loads?status=pending">Review</a></td>
       </tr>
       <% }) %>
     </table></div>
+    <% } %>
+    <% if (pendingReturns.length) { %>
+    <h4>엠티 리턴 대기</h4>
+    <div class="table-wrap"><table>
+      <tr><th>Driver</th><th>Container</th><th>Delivery → Terminal</th><th>Delivered</th><th>Waiting</th><th>Amount (후반)</th><th></th></tr>
+      <% pendingReturns.forEach(function(x){ var l = x.load; %>
+      <tr>
+        <td><%= x.driver_name %></td>
+        <td><%= l.container_no || '' %></td>
+        <td><%= x.city || x.company || '' %> → Terminal<% if (l.yard_drop) { %> (야드 대기)<% } %></td>
+        <td><%= x.deliveredISO %></td>
+        <td><% if (x.waitDays <= 0) { %>오늘<% } else { %><%= x.waitDays %>일째<% } %><% if (x.waitDays >= 3) { %> <span class="badge flag">지연</span><% } %></td>
+        <td class="num"><% if (x.leg2 === null) { %><span class="badge">전액 지급됨</span><% } else { %><%= money(x.leg2) %><% } %></td>
+        <td><a class="btn small" href="/loads?status=pending">Review</a></td>
+      </tr>
+      <% }) %>
+    </table></div>
+    <% } %>
     <% } %>
 
     <h3>No load entered today</h3>
