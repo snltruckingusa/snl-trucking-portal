@@ -15,7 +15,7 @@
         <td><%= fmtDate(l.load_date) %></td>
         <td><%= l.driver_name %></td>
         <td><%= l.container_no || '' %></td>
-        <td><%= l.pickup || '' %> → <%= l.delivery || '' %></td>
+        <td title="<%= l.delivery || '' %>"><%= l.pickup || '' %> → <% var dp = deliveryParts(l); %><%= dp.company ? dp.company + ', ' + dp.city : dp.city %></td>
         <td class="num"><%= money(loadTotal(l)) %></td>
         <td><a class="btn small" href="/loads?status=pending">Review</a></td>
       </tr>
@@ -41,12 +41,49 @@
 
     <h3>Missing evidence (last 3 weeks)</h3>
     <% if (typeof missingEvidence === 'undefined' || !missingEvidence.length) { %><p class="notice">None.</p><% } else { %>
-    <ul class="check-list">
+    <% function stageCell(v){ if (v === 'have') return '✓'; if (v === 'missing') return '<span class="badge flag">✗</span>'; return '—'; } %>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Driver</th><th>Date</th><th>Container</th><th>Delivery</th><th>City</th><th>Load-out</th><th>POD</th><th>Empty-in</th><th></th></tr></thead>
+      <tbody>
       <% missingEvidence.forEach(function(x){ %>
-      <li><%= x.driver_name %> — <%= fmtDate(x.load.load_date) %> · <%= x.load.delivery || '' %> (<%= x.load.container_no || '—' %>): missing <%= x.missing.map(function(s){ return stageLabels[s]; }).join(', ') %>
-        <form class="inline" method="POST" action="/loads/<%= x.load.id %>/waive-evidence" style="display:inline"><button class="btn small secondary" type="submit">증거 없이 완료</button></form></li>
+      <tr>
+        <td><%= x.driver_name %></td>
+        <td><%= fmtDate(x.load.load_date) %></td>
+        <td><%= x.load.container_no || '—' %></td>
+        <td><%= x.company || '—' %></td>
+        <td><%= x.city || '—' %></td>
+        <td><%- stageCell(x.checks.load_out) %></td>
+        <td><%- stageCell(x.checks.pod) %></td>
+        <td><%- stageCell(x.checks.empty_in) %></td>
+        <td><form class="inline" method="POST" action="/loads/<%= x.load.id %>/waive-evidence" style="display:inline"><button class="btn small secondary" type="submit">증거 없이 완료</button></form></td>
+      </tr>
       <% }) %>
-    </ul>
+      </tbody>
+    </table></div>
+    <% } %>
+
+    <h3>증거 없이 완료 (Closed without evidence)</h3>
+    <% if (typeof waivedLoads === 'undefined' || !waivedLoads.length) { %><p class="notice">None.</p><% } else { %>
+    <% function stageCellW(v){ if (v === 'have') return '✓'; if (v === 'missing') return '<span class="badge flag">✗</span>'; return '—'; } %>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Driver</th><th>Date</th><th>Container</th><th>Delivery</th><th>City</th><th>Load-out</th><th>POD</th><th>Empty-in</th><th></th></tr></thead>
+      <tbody>
+      <% waivedLoads.forEach(function(x){ %>
+      <tr>
+        <td><%= x.driver_name %></td>
+        <td><%= fmtDate(x.load.load_date) %></td>
+        <td><%= x.load.container_no || '—' %></td>
+        <td><%= x.company || '—' %></td>
+        <td><%= x.city || '—' %></td>
+        <td><%- stageCellW(x.checks.load_out) %></td>
+        <td><%- stageCellW(x.checks.pod) %></td>
+        <td><%- stageCellW(x.checks.empty_in) %></td>
+        <td><span class="badge warn">완료 표시<%= x.load.evidence_waived_on ? ' ' + fmtDate(x.load.evidence_waived_on) : '' %></span>
+          <form class="inline" method="POST" action="/loads/<%= x.load.id %>/unwaive-evidence" style="display:inline"><button class="btn small secondary" type="submit">취소</button></form></td>
+      </tr>
+      <% }) %>
+      </tbody>
+    </table></div>
     <% } %>
 
     <h3>Low MPG — latest settlement (MPG &lt; 6.0)</h3>
