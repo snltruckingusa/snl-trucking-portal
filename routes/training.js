@@ -2,6 +2,7 @@ const express = require('express');
 const { query } = require('../db');
 const { requireLogin, isAdmin, scopedDriverId, fmtDate } = require('../lib/helpers');
 const { TOPICS, groupByCategory, getTopic, stepCount, checkAnswers } = require('../lib/training-topics');
+const { SAFETY_TOPICS } = require('../lib/safety');
 
 const router = express.Router();
 
@@ -52,7 +53,16 @@ router.get('/', requireLogin, async (req, res) => {
       const byTopic = {};
       r.rows.forEach((rec) => { byTopic[rec.topic_id] = rec; });
       const topics = TOPICS.map((t) => ({ id: t.id, category: t.category, title: t.title, subtitle: t.subtitle, status: statusOf(byTopic[t.id]) }));
-      return res.render('training', { title: 'Training', isAdmin: false, topics, groups: groupByCategory(topics), drivers: null, matrix: null });
+      // Earlier-program records (Eric, 2026-11-30): the safety
+      // acknowledgments that used to sit at the bottom of My File now
+      // live here, with the rest of the driver's training.
+      const ackRows = (await query('SELECT topic, acked_at FROM safety_acks WHERE driver_id = $1', [myDriverId])).rows;
+      const ackMap = {};
+      ackRows.forEach((rec) => { ackMap[rec.topic] = rec.acked_at; });
+      const safetyRecords = SAFETY_TOPICS
+        .filter((t) => ackMap[t.key])
+        .map((t) => ({ title: t.title, acked_at: ackMap[t.key] }));
+      return res.render('training', { title: 'Training', isAdmin: false, topics, groups: groupByCategory(topics), drivers: null, matrix: null, safetyRecords });
     }
 
     const dr = await query('SELECT id, name FROM drivers ORDER BY name');
@@ -64,7 +74,7 @@ router.get('/', requireLogin, async (req, res) => {
       cells: TOPICS.map((t) => statusOf(recOf[d.id + ':' + t.id])),
     }));
     const topics = TOPICS.map((t) => ({ id: t.id, category: t.category, title: t.title, subtitle: t.subtitle }));
-    res.render('training', { title: 'Training', isAdmin: true, topics, groups: groupByCategory(topics), drivers: dr.rows, matrix });
+    res.render('training', { title: 'Training', isAdmin: true, topics, groups: groupByCategory(topics), drivers: dr.rows, matrix, safetyRecords: null });
   } catch (err) {
     console.error('[training] GET / failed:', err);
     res.status(500).send('Training could not be loaded. Please tell the office.');
