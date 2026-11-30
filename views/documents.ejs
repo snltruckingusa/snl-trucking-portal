@@ -4,7 +4,7 @@
 
 <% if (mode === 'driver') { %>
 <h1>My File</h1>
-<p class="notice">Your information, your documents, your training — all in one place. Keep it current: when something changes, update it here.</p>
+<p class="notice">Your information and your documents — all in one place. Keep it current: when something changes, update it here.</p>
 
 <div class="card">
   <h2>1 · Profile</h2>
@@ -145,17 +145,7 @@
 </div>
 
 <div class="card">
-  <h2>3 · Training Records</h2>
-  <ul class="check-list">
-    <% training.forEach(function(t){ %>
-    <li><% if (t.acked_at) { %>✓ <b><%= t.title %></b> — completed <%= fmtDate(t.acked_at) %><% } else { %><span class="notice"><%= t.title %> — not completed yet</span><% } %></li>
-    <% }) %>
-  </ul>
-  <p><a class="btn" href="/safety">Open Safety Training</a></p>
-</div>
-
-<div class="card">
-  <h2>4 · Company Records</h2>
+  <h2>3 · Company Records</h2>
   <ul class="check-list">
     <li>MVR on file — <% if (companyRecords.mvr) { %><%= fmtDate(companyRecords.mvr) %><% } else { %>not on file yet<% } %></li>
     <li>Drug &amp; alcohol test — <% if (companyRecords.drug_test) { %><%= fmtDate(companyRecords.drug_test) %><% } else { %>not on file yet<% } %></li>
