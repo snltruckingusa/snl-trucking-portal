@@ -43,7 +43,8 @@
     <% if (typeof missingEvidence === 'undefined' || !missingEvidence.length) { %><p class="notice">None.</p><% } else { %>
     <ul class="check-list">
       <% missingEvidence.forEach(function(x){ %>
-      <li><%= x.driver_name %> — <%= fmtDate(x.load.load_date) %> · <%= x.load.delivery || '' %> (<%= x.load.container_no || '—' %>): missing <%= x.missing.map(function(s){ return stageLabels[s]; }).join(', ') %></li>
+      <li><%= x.driver_name %> — <%= fmtDate(x.load.load_date) %> · <%= x.load.delivery || '' %> (<%= x.load.container_no || '—' %>): missing <%= x.missing.map(function(s){ return stageLabels[s]; }).join(', ') %>
+        <form class="inline" method="POST" action="/loads/<%= x.load.id %>/waive-evidence" style="display:inline"><button class="btn small secondary" type="submit">증거 없이 완료</button></form></li>
       <% }) %>
     </ul>
     <% } %>

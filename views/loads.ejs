@@ -225,6 +225,7 @@
            if (loIt.extracted.is_reefer && Number(l.reefer) === 0) mm.push('reefer');
          } %>
       <% if (mm.length) { %><span class="badge flag">⚠ Ticket mismatch: <%= mm.join(', ') %> — re-upload the ticket or fix the entry</span><% } %>
+      <% if (l.evidence_waived) { %><span class="badge warn">증거 없이 완료<%= l.evidence_waived_on ? ' · ' + fmtDate(l.evidence_waived_on) : '' %></span><% } %>
       <% if (l.status === 'pending') { %><a class="btn small danger" href="/loads/<%= l.id %>/delete-form">Delete</a><% } %>
     </div>
     <div class="step done"><span class="step-ic">✓</span> <b>Step 1 — Dispatch</b> <% if (l.dispatch_ok) { %><span class="notice"><b>Dispatch approved ✓</b></span><% } else { %><span class="notice"><b>Waiting for owner approval</b></span><% } %>
@@ -338,6 +339,7 @@
       <td>
         <span class="badge progress"><%= PROGRESS_LABELS[l.progress] || l.progress %></span>
         <% if (l.yard_drop) { %><br><span class="badge warn">At yard<%= l.yard_drop_on ? ' since ' + fmtDate(l.yard_drop_on) : '' %></span><% } %>
+        <% if (l.evidence_waived) { %><br><span class="badge warn">증거 없이 완료<%= l.evidence_waived_on ? ' · ' + fmtDate(l.evidence_waived_on) : '' %></span><% if (isAdmin) { %> <form class="inline" method="POST" action="/loads/<%= l.id %>/unwaive-evidence"><button class="btn small secondary" type="submit">취소</button></form><% } %><% } %>
         <% if (l.progress !== 'returned' && (isAdmin || scopedDriverId === l.driver_id)) { %>
         <form class="inline" method="POST" action="/loads/<%= l.id %>/progress"><button class="btn small secondary" type="submit">Next step</button></form>
         <% } %>
