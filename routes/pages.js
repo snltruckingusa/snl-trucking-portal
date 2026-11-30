@@ -72,10 +72,7 @@ async function evidenceCounts(loadIds) {
   return map;
 }
 
-function missingFor(load, counts) {
-  // Owner close-out ("증거 없이 완료", 2026-11-30): a load whose paper
-  // evidence is lost for good is never flagged as missing evidence.
-  if (load.evidence_waived) return [];
+function missingStages(load, counts) {
   const expected = EXPECTED_BY_PROGRESS[load.progress] || [];
   return expected.filter(st => {
     if ((counts[load.id] || {})[st]) return false;
@@ -83,6 +80,52 @@ function missingFor(load, counts) {
     if (st === 'load_out' && load.ticket_photo) return false;
     return true;
   });
+}
+
+function missingFor(load, counts) {
+  // Owner close-out ("증거 없이 완료", 2026-11-30): a load whose paper
+  // evidence is lost for good is never flagged as missing evidence.
+  if (load.evidence_waived) return [];
+  return missingStages(load, counts);
+}
+
+// Checklist row shaping (Eric, 2026-11-30): the evidence lists read as
+// a table — driver, date, container, delivery company, delivery city,
+// then one check column per stage, so what is missing shows at a
+// glance. Stage states: 'have' (on file), 'missing' (expected, not on
+// file), 'na' (not expected yet at this progress step).
+function stageChecks(load, counts) {
+  const expected = EXPECTED_BY_PROGRESS[load.progress] || [];
+  const missing = missingStages(load, counts);
+  const checks = {};
+  for (const st of ['load_out', 'pod', 'empty_in']) {
+    if (!expected.includes(st)) checks[st] = 'na';
+    else checks[st] = missing.includes(st) ? 'missing' : 'have';
+  }
+  return checks;
+}
+
+function deliveryParts(load) {
+  const d = String(load.delivery || '').trim();
+  if (!d) return { company: '', city: '' };
+  const parts = d.split(',').map(s => s.trim()).filter(Boolean);
+  // A bare lane name ("Dalton") is the city itself.
+  if (parts.length === 1) return { company: '', city: parts[0] };
+  // "Company, 310 Nexus Dr, Dalton, GA 30721": the city is the segment
+  // right before the state segment.
+  let city = parts[parts.length - 1];
+  const stateIdx = parts.findIndex(p => /^[A-Z]{2}(\s+\d{5}(-\d{4})?)?$/.test(p));
+  if (stateIdx > 0) city = parts[stateIdx - 1];
+  return { company: parts[0], city };
+}
+
+function checklistRow(load, driverName, counts) {
+  const parts = deliveryParts(load);
+  return {
+    load, driver_name: driverName,
+    company: parts.company, city: parts.city,
+    checks: stageChecks(load, counts),
+  };
 }
 
 router.get('/', requireLogin, async (req, res) => {
@@ -214,9 +257,20 @@ router.get('/', requireLogin, async (req, res) => {
   );
   const allCounts = await evidenceCounts(recentAll.rows.map(l => l.id));
   const missingEvidence = recentAll.rows
-    .map(l => ({ load: l, driver_name: l.driver_name, missing: missingFor(l, allCounts) }))
+    .map(l => ({ ...checklistRow(l, l.driver_name, allCounts), missing: missingFor(l, allCounts) }))
     .filter(x => x.missing.length)
     .slice(0, 20);
+  // Closed-without-evidence box (Eric, 2026-11-30): waived loads do not
+  // vanish — they stay managed here in the same checklist table,
+  // newest close-out first, each one reversible if its paper ever
+  // turns up.
+  const waivedRows = (await query(
+    `SELECT l.*, d.name AS driver_name FROM loads l JOIN drivers d ON d.id = l.driver_id
+     WHERE l.evidence_waived = TRUE
+     ORDER BY l.evidence_waived_on DESC NULLS LAST, l.load_date DESC LIMIT 60`
+  )).rows;
+  const waivedCounts = await evidenceCounts(waivedRows.map(l => l.id));
+  const waivedLoads = waivedRows.map(l => checklistRow(l, l.driver_name, waivedCounts));
   const vehicleRows = (await query('SELECT truck_number, vin, plate FROM vehicles')).rows;
   const vehicleMap = {};
   vehicleRows.forEach((v) => { const k = String(v.truck_number || '').replace(/#/g, '').trim(); if (!vehicleMap[k] || v.vin) vehicleMap[k] = v; });
@@ -232,7 +286,8 @@ router.get('/', requireLogin, async (req, res) => {
     receiptsTotal: parseFloat(receipts.rows[0].total),
     pending: pending.rows, drivers: drivers.rows,
     idleDrivers: idleDrivers.rows, expiringDocs: expiringDocs.rows, mpgFlags: mpgFlags.rows,
-    missingEvidence, stageLabels: STAGE_LABELS, siteMessages, vehicleMap,
+    missingEvidence, waivedLoads, stageLabels: STAGE_LABELS, siteMessages, vehicleMap,
+    deliveryParts,
   });
 });
 
