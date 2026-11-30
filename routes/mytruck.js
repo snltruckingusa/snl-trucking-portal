@@ -59,17 +59,8 @@ router.get('/', requireLogin, async (req, res) => {
       `SELECT id, category, original_name, mime_type, expires_on, uploaded_at, status, uploaded_by FROM vehicle_docs
        WHERE ${SAME_TRUCK} ORDER BY category, uploaded_at DESC`, [truck]
     )).rows : [];
-    const repairs = truck ? (await query(
-      `SELECT * FROM mechanic_logs
-       WHERE ${SAME_TRUCK} AND (status = 'recorded' OR driver_id = $2)
-       ORDER BY log_date DESC, id DESC LIMIT 50`, [truck, scope]
-    )).rows : [];
-    const dvir = (await query(
-      'SELECT * FROM dvir WHERE driver_id = $1 ORDER BY inspection_date DESC, id DESC LIMIT 20',
-      [scope]
-    )).rows;
     return res.render('mytruck', {
-      mode: 'driver', isAdmin: false, driver, truck, vdocs, repairs, dvir,
+      mode: 'driver', isAdmin: false, driver, truck, vdocs,
       vdCategories: VD_CATEGORIES, paidBy: PAID_BY, notice, todayISO,
       vchecklist: vehicleChecklist(vdocs),
     });
@@ -107,6 +98,25 @@ router.get('/', requireLogin, async (req, res) => {
   });
 });
 
+// Driver Repairs page (Eric, 2026-11-30): repair entry + this truck's
+// repair history on their own page, reached from the My Truck rail —
+// the documents page stays short. Admin keeps repairs on /mytruck.
+router.get('/repairs', requireLogin, async (req, res) => {
+  const scope = scopedDriverId(req);
+  if (!scope) return res.redirect('/mytruck');
+  const driver = (await query('SELECT * FROM drivers WHERE id = $1', [scope])).rows[0];
+  const truck = driver.truck_number || '';
+  const repairs = truck ? (await query(
+    `SELECT * FROM mechanic_logs
+     WHERE ${SAME_TRUCK} AND (status = 'recorded' OR driver_id = $2)
+     ORDER BY log_date DESC, id DESC LIMIT 50`, [truck, scope]
+  )).rows : [];
+  return res.render('mytruck-repairs', {
+    isAdmin: false, driver, truck, repairs,
+    paidBy: PAID_BY, notice: req.query.notice || '', todayISO: toISODate(new Date()),
+  });
+});
+
 router.post('/repairs', requireLogin, uploadMem.single('photo'), async (req, res) => {
   const scope = scopedDriverId(req);
   const admin = isAdmin(req);
@@ -121,7 +131,7 @@ router.post('/repairs', requireLogin, uploadMem.single('photo'), async (req, res
     driverId = scope;
     enteredBy = driver.name;
     if (!req.file) {
-      return res.redirect('/mytruck?notice=' + encodeURIComponent('An invoice photo is required — no photo, no entry. Photograph the shop invoice and try again.'));
+      return res.redirect('/mytruck/repairs?notice=' + encodeURIComponent('An invoice photo is required — no photo, no entry. Photograph the shop invoice and try again.'));
     }
   } else {
     truck = clean(req.body.truck_number);
@@ -130,7 +140,7 @@ router.post('/repairs', requireLogin, uploadMem.single('photo'), async (req, res
   const description = clean(req.body.description);
   const shop = clean(req.body.shop);
   if (!truck || !description || !shop) {
-    return res.redirect('/mytruck?notice=' + encodeURIComponent('A repair entry needs the truck, the shop name, and one line on what was fixed.'));
+    return res.redirect((scope ? '/mytruck/repairs' : '/mytruck') + '?notice=' + encodeURIComponent('A repair entry needs the truck, the shop name, and one line on what was fixed.'));
   }
   const logDate = /^\d{4}-\d{2}-\d{2}$/.test(req.body.log_date || '') ? req.body.log_date : toISODate(new Date());
   const odometer = req.body.odometer && /^\d+$/.test(String(req.body.odometer).trim())
@@ -148,6 +158,7 @@ router.post('/repairs', requireLogin, uploadMem.single('photo'), async (req, res
   const note = scope
     ? 'Repair saved — it shows in your history once the owner reviews it.'
     : 'Repair recorded.';
+  if (scope) return res.redirect('/mytruck/repairs?notice=' + encodeURIComponent(note));
   res.redirect('/mytruck' + (admin && truck ? '?truck=' + encodeURIComponent(truck) + '&' : '?') + 'notice=' + encodeURIComponent(note));
 });
 
