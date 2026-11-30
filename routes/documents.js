@@ -8,8 +8,7 @@
 //      are stored IN the database (the old disk uploads vanished on
 //      every redeploy). A driver's upload lands 'pending' until the
 //      owner confirms it; the owner's uploads are confirmed at once.
-//   3. Training Records — safety topics completed, with dates.
-//   4. Company Records — status lines read off the documents the
+//   3. Company Records — status lines read off the documents the
 //      company keeps (latest MVR / drug test / Clearinghouse dates).
 // Admin view: the same page becomes the review desk — pending profile
 // changes and pending documents wait at the top, then the per-driver
@@ -21,7 +20,6 @@ const multer = require('multer');
 const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
 const { query } = require('../db');
 const { requireLogin, scopedDriverId, isAdmin, toISODate } = require('../lib/helpers');
-const { SAFETY_TOPICS } = require('../lib/safety');
 const { docChecklist, profileChecklist, contractChain, isSignableCategory } = require('../lib/checklists');
 
 const router = express.Router();
@@ -69,10 +67,6 @@ router.get('/', requireLogin, async (req, res) => {
       "SELECT * FROM profile_changes WHERE driver_id = $1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1",
       [scope]
     )).rows[0] || null;
-    const ackRows = (await query('SELECT topic, acked_at FROM safety_acks WHERE driver_id = $1', [scope])).rows;
-    const ackMap = {};
-    ackRows.forEach((r) => { ackMap[r.topic] = r.acked_at; });
-    const training = SAFETY_TOPICS.map((t) => ({ key: t.key, title: t.title, acked_at: ackMap[t.key] || null }));
     const comp = (await query(
       `SELECT DISTINCT ON (category) category, uploaded_at FROM documents
        WHERE driver_id = $1 AND category IN ('mvr', 'drug_test', 'clearinghouse')
@@ -83,7 +77,7 @@ router.get('/', requireLogin, async (req, res) => {
     comp.forEach((r) => { companyRecords[r.category] = r.uploaded_at; });
     return res.render('documents', {
       mode: 'driver', isAdmin: false, scopedDriverId: scope,
-      driver, docs, pendingChange, training, companyRecords,
+      driver, docs, pendingChange, companyRecords,
       categories: CATEGORIES, notice, todayISO,
       checklist: docChecklist(docs), profileItems: profileChecklist(driver),
       chain: contractChain(docs), canSign: isSignableCategory,
