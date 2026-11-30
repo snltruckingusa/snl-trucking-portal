@@ -7,7 +7,7 @@
 const express = require('express');
 const { query } = require('../db');
 const {
-  requireLogin, scopedDriverId, isAdmin,
+  requireLogin, scopedDriverId, isAdmin, num, fmtDate,
   weekStart, weekEnd, toISODate, addDays, LOAD_MONEY_SQL,
 } = require('../lib/helpers');
 const { SAFETY_TOPICS } = require('../lib/safety');
@@ -128,6 +128,20 @@ function checklistRow(load, driverName, counts) {
   };
 }
 
+// Leg amounts for the pending-stage display — the same split as
+// settlement's splitLoadLegs (routes/settlement.js): Rate / Reefer /
+// Overweight / FSC halve (leg 2 takes the cent remainder), Detention
+// and the yard fee ride leg 1, the Return fee and Prepull ride leg 2,
+// so leg1 + leg2 always equals the whole load.
+const PAY_LEG_START = '2026-11-29';
+const r2 = (n) => Math.round(n * 100) / 100;
+function legAmounts(l) {
+  const half = (v) => r2(num(v) / 2);
+  const leg1 = r2(half(l.rate) + half(l.reefer) + num(l.detention) + half(l.overweight) + half(l.fsc) + num(l.yard_fee));
+  const total = r2(num(l.rate) + num(l.return_fee) + num(l.prepull) + num(l.reefer) + num(l.detention) + num(l.overweight) + num(l.fsc) + num(l.yard_fee));
+  return { leg1, leg2: r2(total - leg1), total };
+}
+
 router.get('/', requireLogin, async (req, res) => {
   const scope = scopedDriverId(req);
   const today = toISODate(new Date());
@@ -231,6 +245,36 @@ router.get('/', requireLogin, async (req, res) => {
     `SELECT l.*, d.name AS driver_name FROM loads l JOIN drivers d ON d.id = l.driver_id
      WHERE l.status = 'pending' ORDER BY l.load_date DESC LIMIT 20`
   );
+  // Pending loads by stage (Eric, 2026-11-30): not one list of loads,
+  // but what is stuck where — loads still moving toward delivery, and
+  // delivered loads whose empty return is still out (shown as
+  // Delivery → Terminal, with the delivered date and how many days
+  // the return has been waiting, so a return never falls through the
+  // cracks). Amounts are per leg: the delivery group shows leg 1,
+  // the return group leg 2. Loads delivered before PAY_LEG_START
+  // were paid in full in their delivery week, so their return row
+  // carries no leg-2 amount.
+  const pendingDelivery = [];
+  const pendingReturns = [];
+  for (const l of pending.rows) {
+    const legs = legAmounts(l);
+    if (l.progress === 'delivered') {
+      const deliveredISO = fmtDate(l.delivered_on || l.load_date) || '';
+      const waitDays = deliveredISO
+        ? Math.max(0, Math.round((new Date(today + 'T00:00:00') - new Date(deliveredISO + 'T00:00:00')) / 86400000))
+        : 0;
+      const parts = deliveryParts(l);
+      pendingReturns.push({
+        load: l, driver_name: l.driver_name,
+        company: parts.company, city: parts.city,
+        deliveredISO, waitDays,
+        leg2: deliveredISO < PAY_LEG_START ? null : legs.leg2,
+      });
+    } else {
+      pendingDelivery.push({ load: l, driver_name: l.driver_name, leg1: legs.leg1, total: legs.total });
+    }
+  }
+  pendingReturns.sort((a, b) => a.deliveredISO.localeCompare(b.deliveredISO));
   const idleDrivers = await query(
     `SELECT d.* FROM drivers d WHERE d.active = TRUE
        AND NOT EXISTS (SELECT 1 FROM loads l WHERE l.driver_id = d.id AND l.load_date = $1)
@@ -287,7 +331,7 @@ router.get('/', requireLogin, async (req, res) => {
     pending: pending.rows, drivers: drivers.rows,
     idleDrivers: idleDrivers.rows, expiringDocs: expiringDocs.rows, mpgFlags: mpgFlags.rows,
     missingEvidence, waivedLoads, stageLabels: STAGE_LABELS, siteMessages, vehicleMap,
-    deliveryParts,
+    deliveryParts, pendingDelivery, pendingReturns,
   });
 });
 
