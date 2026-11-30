@@ -31,6 +31,18 @@
   <% }) %>
 </div>
 
+<% if (!isAdmin && safetyRecords && safetyRecords.length) { %>
+<div class="card">
+  <h2>Training Records</h2>
+  <ul class="check-list">
+    <% safetyRecords.forEach(function(t){ %>
+    <li>✓ <b><%= t.title %></b> — completed <%= fmtDate(t.acked_at) %></li>
+    <% }) %>
+  </ul>
+  <p class="notice">Your completed training from the earlier safety program — kept here with the rest of your training.</p>
+</div>
+<% } %>
+
 <% if (isAdmin && matrix) { %>
 <div class="card">
   <h2>Completion by driver</h2>
