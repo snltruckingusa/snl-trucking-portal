@@ -800,3 +800,8 @@ ALTER TABLE plan_items ADD COLUMN IF NOT EXISTS completed_at DATE;
 -- close-out was marked. Reversible via the unwaive route.
 ALTER TABLE loads ADD COLUMN IF NOT EXISTS evidence_waived BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE loads ADD COLUMN IF NOT EXISTS evidence_waived_on DATE;
+
+-- My File profile email (Eric, 2026-11-30): a driver can enter his
+-- own email in My File; like every profile change it waits in
+-- profile_changes until the owner approves it into drivers.email.
+ALTER TABLE profile_changes ADD COLUMN IF NOT EXISTS email TEXT;
