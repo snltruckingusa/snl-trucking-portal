@@ -789,3 +789,14 @@ UPDATE plan_items SET priority = 7, is_auto = true WHERE plan_year = 2027 AND ti
 -- if it is reopened — so the record shows when each plan was made
 -- (created_at) and when it was completed.
 ALTER TABLE plan_items ADD COLUMN IF NOT EXISTS completed_at DATE;
+
+-- Evidence close-out (2026-11-30): "증거 없이 완료" (complete without
+-- evidence). The owner may close out a load whose paper evidence is
+-- lost for good (e.g. loads from before the portal era, or a return
+-- confirmed by the owner with no receipt). The load record, its money
+-- and its dates stay untouched; the flag only stops the missing-
+-- evidence checks (admin dashboard, driver view, week briefing) from
+-- flagging the load, and evidence_waived_on records the day the
+-- close-out was marked. Reversible via the unwaive route.
+ALTER TABLE loads ADD COLUMN IF NOT EXISTS evidence_waived BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE loads ADD COLUMN IF NOT EXISTS evidence_waived_on DATE;
