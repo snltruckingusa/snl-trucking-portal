@@ -38,7 +38,8 @@
     else if (p.startsWith('/training')) { sec = 'training'; subs = [ ['/training', 'Training'] ]; }
     else if (p.startsWith('/settlement')) { sec = 'pay'; subs = [ ['/settlement', 'Settlement'] ]; }
     else if (p.startsWith('/documents')) { sec = 'myfile'; subs = [ ['/documents', 'My File'] ]; }
-    else if (p.startsWith('/mytruck')) { sec = 'mytruck'; subs = [ ['/mytruck', 'My Truck'] ]; }
+    else if (p.startsWith('/mytruck')) { sec = 'mytruck'; subs = [ ['/mytruck', 'My Truck'], ['/mytruck/repairs', 'Repairs'], ['/dvir', 'DVIR'] ]; }
+    else if (p.startsWith('/dvir')) { sec = 'mytruck'; subs = [ ['/mytruck', 'My Truck'], ['/mytruck/repairs', 'Repairs'], ['/dvir', 'DVIR'] ]; }
     else { sec = 'more'; subs = [ ['/more', 'More'], ['/instructions', 'Company Rules'], ['/manual', 'Portal Manual'], ['/rates', 'Rates & Pay'], ['/benefits', 'Benefits'] ]; }
   } else if (user && user.role === 'cpa') {
     // CPA frame: accounting sections only, all read-only (the server
