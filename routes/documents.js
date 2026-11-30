@@ -132,6 +132,7 @@ router.post('/profile', requireLogin, async (req, res) => {
     phone: clean(req.body.phone),
     emergency_name: clean(req.body.emergency_name),
     emergency_phone: clean(req.body.emergency_phone),
+    email: clean(req.body.email),
   };
   const existing = (await query(
     "SELECT id FROM profile_changes WHERE driver_id = $1 AND status = 'pending' LIMIT 1",
@@ -139,13 +140,13 @@ router.post('/profile', requireLogin, async (req, res) => {
   )).rows[0];
   if (existing) {
     await query(
-      'UPDATE profile_changes SET address = $1, phone = $2, emergency_name = $3, emergency_phone = $4, created_at = now() WHERE id = $5',
-      [vals.address, vals.phone, vals.emergency_name, vals.emergency_phone, existing.id]
+      'UPDATE profile_changes SET address = $1, phone = $2, emergency_name = $3, emergency_phone = $4, email = $5, created_at = now() WHERE id = $6',
+      [vals.address, vals.phone, vals.emergency_name, vals.emergency_phone, vals.email, existing.id]
     );
   } else {
     await query(
-      'INSERT INTO profile_changes (driver_id, address, phone, emergency_name, emergency_phone) VALUES ($1, $2, $3, $4, $5)',
-      [scope, vals.address, vals.phone, vals.emergency_name, vals.emergency_phone]
+      'INSERT INTO profile_changes (driver_id, address, phone, emergency_name, emergency_phone, email) VALUES ($1, $2, $3, $4, $5, $6)',
+      [scope, vals.address, vals.phone, vals.emergency_name, vals.emergency_phone, vals.email]
     );
   }
   res.redirect('/documents?notice=' + encodeURIComponent('Saved — your changes are waiting for the owner to review them.'));
@@ -156,8 +157,8 @@ router.post('/profile-changes/:id/approve', requireLogin, async (req, res) => {
   const row = (await query('SELECT * FROM profile_changes WHERE id = $1', [req.params.id])).rows[0];
   if (row && row.status === 'pending') {
     await query(
-      'UPDATE drivers SET address = $1, phone = $2, emergency_name = $3, emergency_phone = $4 WHERE id = $5',
-      [row.address, row.phone, row.emergency_name, row.emergency_phone, row.driver_id]
+      'UPDATE drivers SET address = $1, phone = $2, emergency_name = $3, emergency_phone = $4, email = COALESCE($5, email) WHERE id = $6',
+      [row.address, row.phone, row.emergency_name, row.emergency_phone, row.email, row.driver_id]
     );
     await query("UPDATE profile_changes SET status = 'approved', decided_at = now() WHERE id = $1", [row.id]);
   }
