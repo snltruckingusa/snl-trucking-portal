@@ -12,26 +12,47 @@
   <% if (pendingChange) { %>
     <p class="notice"><span class="badge warn">Waiting for owner review</span> You sent changes on <%= fmtDate(pendingChange.created_at) %>. They take effect when the owner confirms them. You can still edit and re-send below.</p>
   <% } %>
-  <ul class="check-list">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 20px;margin:10px 0">
     <% profileItems.forEach(function(i){ %>
-    <li><% if (i.done) { %>✓ <b><%= i.label %></b><% } else { %><span class="badge flag">Missing</span> <%= i.label %> — <% if (i.owner) { %><span class="notice">the owner adds this one</span><% } else { %><span class="notice">fill it in below</span><% } %><% } %></li>
+    <div><span class="notice"><%= i.label %></span><br>
+      <% if (i.done) { %>✓ <b><%= i.key === 'dob' ? fmtDate(i.value) : i.value %></b><% } else { %><span class="badge flag">Missing</span><% if (i.owner) { %> <span class="notice">the owner adds this one</span><% } %><% } %>
+    </div>
     <% }) %>
-  </ul>
-  <form method="POST" action="/documents/profile">
-    <div class="form-row">
-      <div><label>Address</label><input type="text" name="address" value="<%= (pendingChange ? pendingChange.address : driver.address) || '' %>" placeholder="1428 Fern Dr, Macon, GA 31210"></div>
-      <div><label>Phone</label><input type="text" name="phone" value="<%= (pendingChange ? pendingChange.phone : driver.phone) || '' %>" placeholder="478-228-9531"></div>
-    </div>
-    <div class="form-row">
-      <div><label>Emergency contact — name</label><input type="text" name="emergency_name" value="<%= (pendingChange ? pendingChange.emergency_name : driver.emergency_name) || '' %>"></div>
-      <div><label>Emergency contact — phone</label><input type="text" name="emergency_phone" value="<%= (pendingChange ? pendingChange.emergency_phone : driver.emergency_phone) || '' %>"></div>
-    </div>
-    <div style="margin-top:12px"><button type="submit">Save — send for owner review</button></div>
-  </form>
+  </div>
+  <details<%= pendingChange ? ' open' : '' %>>
+    <summary class="btn small" style="display:inline-block;cursor:pointer">Edit</summary>
+    <form method="POST" action="/documents/profile" style="margin-top:12px">
+      <div class="form-row">
+        <div><label>Address</label><input type="text" name="address" value="<%= (pendingChange ? pendingChange.address : driver.address) || '' %>" placeholder="1428 Fern Dr, Macon, GA 31210"></div>
+        <div><label>Phone</label><input type="text" name="phone" value="<%= (pendingChange ? pendingChange.phone : driver.phone) || '' %>" placeholder="478-228-9531"></div>
+      </div>
+      <div class="form-row">
+        <div><label>Emergency contact — name</label><input type="text" name="emergency_name" value="<%= (pendingChange ? pendingChange.emergency_name : driver.emergency_name) || '' %>"></div>
+        <div><label>Emergency contact — phone</label><input type="text" name="emergency_phone" value="<%= (pendingChange ? pendingChange.emergency_phone : driver.emergency_phone) || '' %>"></div>
+      </div>
+      <div class="form-row">
+        <div><label>Email</label><input type="email" name="email" value="<%= (pendingChange && pendingChange.email) || driver.email || '' %>" placeholder="you@example.com"></div>
+      </div>
+      <div style="margin-top:12px"><button type="submit">Save — send for owner review</button></div>
+    </form>
+  </details>
 </div>
 
 <div class="card">
   <h2>2 · My Documents</h2>
+  <% var missingMine = checklist.filter(function(c){ return !c.doc && c.who === 'Driver'; }); %>
+  <% var missingCompany = checklist.filter(function(c){ return !c.doc && c.who !== 'Driver'; }); %>
+  <% if (!missingMine.length && !missingCompany.length) { %>
+  <p><span class="badge ok">✓ 전부 완료</span> <span class="notice">Missing documents — none. Your file is complete.</span></p>
+  <% } else { %>
+  <div style="border-left:4px solid #b26a00;padding:8px 12px;margin-bottom:14px">
+    <b>부족한 서류 · Missing documents</b>
+    <ul class="check-list" style="margin-top:6px">
+      <% missingMine.forEach(function(c){ %><li>☐ <b><%= c.label %></b> — <span class="notice">upload it below</span></li><% }) %>
+      <% missingCompany.forEach(function(c){ %><li>☐ <%= c.label %> — <span class="notice">the company prepares this one</span></li><% }) %>
+    </ul>
+  </div>
+  <% } %>
   <div class="boxlist">
     <% checklist.forEach(function(c){ %>
     <div class="boxitem">
@@ -152,7 +173,7 @@
   <% pendingChanges.forEach(function(pc){ %>
   <div style="border-top:1px solid #eee;padding:10px 0">
     <b>Profile change — <%= pc.driver_name %></b> (#<%= pc.truck_number || '' %>) · sent <%= fmtDate(pc.created_at) %><br>
-    Address: <%= pc.address || '—' %> · Phone: <%= pc.phone || '—' %> · Emergency: <%= pc.emergency_name || '—' %> <%= pc.emergency_phone || '' %>
+    Address: <%= pc.address || '—' %> · Phone: <%= pc.phone || '—' %> · Email: <%= pc.email || '—' %> · Emergency: <%= pc.emergency_name || '—' %> <%= pc.emergency_phone || '' %>
     <div style="margin-top:6px">
       <form class="inline" method="POST" action="/documents/profile-changes/<%= pc.id %>/approve"><button class="btn small" type="submit">Approve</button></form>
       <form class="inline" method="POST" action="/documents/profile-changes/<%= pc.id %>/reject"><button class="btn small danger" type="submit">Reject</button></form>
