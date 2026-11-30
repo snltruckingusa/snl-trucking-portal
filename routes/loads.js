@@ -416,10 +416,14 @@ function ticketProblems(l, ev) {
     if (loIt.extracted.overweight && Number(l.overweight) === 0) problems.push('overweight mismatch');
     if (loIt.extracted.is_reefer && Number(l.reefer) === 0) problems.push('reefer mismatch');
   }
-  const need = (l.job_type || 'standard') === 'in_out_empty' ? ['load_in', 'empty_out'] : ['load_out', 'empty_in'];
-  const missing = need.filter(s => !(ev && ev[s] > 0));
-  if (missing.length) {
-    problems.push('missing ' + missing.map(s => TICKET_STAGE_LABELS[s]).join(' + ') + (missing.length > 1 ? ' tickets' : ' ticket'));
+  // Owner close-out ("증거 없이 완료", 2026-11-30): missing tickets are
+  // not a problem for a load the owner has closed out without evidence.
+  if (!l.evidence_waived) {
+    const need = (l.job_type || 'standard') === 'in_out_empty' ? ['load_in', 'empty_out'] : ['load_out', 'empty_in'];
+    const missing = need.filter(s => !(ev && ev[s] > 0));
+    if (missing.length) {
+      problems.push('missing ' + missing.map(s => TICKET_STAGE_LABELS[s]).join(' + ') + (missing.length > 1 ? ' tickets' : ' ticket'));
+    }
   }
   return problems;
 }
@@ -1058,6 +1062,21 @@ router.post('/:id/approve-tickets', requireLogin, requireAdmin, async (req, res)
     return res.redirect('/loads?notice=' + encodeURIComponent(`Tickets are not all in yet — ticket approval needs the ${labels[need[0]]} ticket AND the ${labels[need[1]]} ticket on file.`));
   }
   await query('UPDATE loads SET tickets_ok = TRUE WHERE id = $1', [req.params.id]);
+  res.redirect(req.get('Referrer') || '/loads');
+});
+
+// Owner close-out ("증거 없이 완료", 2026-11-30): mark a load complete
+// without its paper evidence (lost tickets, pre-portal loads, an
+// owner-confirmed return with no receipt). Display-only: the flag
+// removes the load from every missing-evidence list; money, dates,
+// progress and the approval flags are untouched. Reversible.
+router.post('/:id/waive-evidence', requireLogin, requireAdmin, async (req, res) => {
+  await query('UPDATE loads SET evidence_waived = TRUE, evidence_waived_on = CURRENT_DATE WHERE id = $1', [req.params.id]);
+  res.redirect(req.get('Referrer') || '/loads');
+});
+
+router.post('/:id/unwaive-evidence', requireLogin, requireAdmin, async (req, res) => {
+  await query('UPDATE loads SET evidence_waived = FALSE, evidence_waived_on = NULL WHERE id = $1', [req.params.id]);
   res.redirect(req.get('Referrer') || '/loads');
 });
 

@@ -73,6 +73,9 @@ async function evidenceCounts(loadIds) {
 }
 
 function missingFor(load, counts) {
+  // Owner close-out ("증거 없이 완료", 2026-11-30): a load whose paper
+  // evidence is lost for good is never flagged as missing evidence.
+  if (load.evidence_waived) return [];
   const expected = EXPECTED_BY_PROGRESS[load.progress] || [];
   return expected.filter(st => {
     if ((counts[load.id] || {})[st]) return false;
