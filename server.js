@@ -93,6 +93,20 @@ app.use((req, res, next) => {
   next();
 });
 
+// ELD vendor accounts (the ELD provider's IT login) are fenced to the
+// DVIR list, read-only: GET requests on /dvir only, plus the auth pages.
+// Everything else bounces back to /dvir — no loads, pay, fuel or driver
+// data of any kind. When the ELD section is built, add its path here.
+app.use((req, res, next) => {
+  const u = req.session && req.session.user;
+  if (u && u.role === 'eld') {
+    const authPage = req.path === '/login' || req.path === '/logout' || req.path === '/change-password';
+    const readSection = req.method === 'GET' && (req.path === '/dvir' || req.path.startsWith('/dvir/'));
+    if (!authPage && !readSection) return res.redirect('/dvir');
+  }
+  next();
+});
+
 // Health check (Render uses this).
 app.get('/health', (req, res) => res.status(200).json({ ok: true }));
 
