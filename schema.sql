@@ -805,3 +805,9 @@ ALTER TABLE loads ADD COLUMN IF NOT EXISTS evidence_waived_on DATE;
 -- own email in My File; like every profile change it waits in
 -- profile_changes until the owner approves it into drivers.email.
 ALTER TABLE profile_changes ADD COLUMN IF NOT EXISTS email TEXT;
+
+-- ELD vendor role (2026-12-02): a fenced login for the ELD vendor's IT —
+-- DVIR read-only today, the future ELD section when it is built; the
+-- server.js fence enforces the boundary.
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('admin','driver','mechanic','cpa','eld'));
