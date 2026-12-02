@@ -52,6 +52,11 @@
     else if (p.startsWith('/ap')) { sec = 'ap'; subs = [ ['/ap', 'Payables'] ]; }
     else if (p.startsWith('/fuel')) { sec = 'fuel'; subs = [ ['/fuel', 'Fuel'] ]; }
     else { sec = 'cpa'; subs = [ ['/cpa', 'Overview'] ]; }
+  } else if (user && user.role === 'eld') {
+    // ELD vendor frame: DVIR only (the server middleware fences the
+    // role to read-only GETs on /dvir).
+    top = [ ['/dvir', 'Inspections'] ];
+    sec = 'maintenance'; subs = [ ['/dvir', 'Inspections'] ];
   }
   // Longest matching sidebar href is the active one.
   var activeSub = '';
@@ -65,7 +70,7 @@
   <% if (user) { %>
   <div class="who">
     <%= user.username %>
-    <% if (user.role === 'admin') { %>(Admin)<% } else if (user.role === 'mechanic') { %>(Mechanic)<% } else if (user.role === 'cpa') { %>(CPA)<% } else { %>(<%= user.driver_name || 'Driver' %><% if (user.truck_number) { %> #<%= user.truck_number %><% } %>)<% } %>
+    <% if (user.role === 'admin') { %>(Admin)<% } else if (user.role === 'mechanic') { %>(Mechanic)<% } else if (user.role === 'cpa') { %>(CPA)<% } else if (user.role === 'eld') { %>(ELD)<% } else { %>(<%= user.driver_name || 'Driver' %><% if (user.truck_number) { %> #<%= user.truck_number %><% } %>)<% } %>
     · <a class="who-link" href="/change-password">Password</a>
     · <a class="who-link" href="/logout">Logout</a>
   </div>
