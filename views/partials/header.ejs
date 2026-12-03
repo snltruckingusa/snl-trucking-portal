@@ -78,7 +78,7 @@
   <nav class="topnav">
     <% top.forEach(function (t) { %><a href="<%= t[0] %>" class="<%= topHref[sec] === t[0] ? 'active' : '' %>"><%= t[1] %></a><% }); %>
   </nav>
-  <button class="drawer-btn" type="button" onclick="document.body.classList.toggle('drawer-open')">☰ Menu</button>
+  <button class="drawer-btn" type="button" onclick="document.body.classList.toggle('drawer-open')">☰ Menu: <%= subs.map(function (s) { return s[1]; }).join(' · ') %></button>
   <% } else if (user.role === 'mechanic') { %>
   <nav class="nav">
     <a href="/mechanic">Repair Entry</a>
