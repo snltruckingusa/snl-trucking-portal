@@ -98,10 +98,10 @@ tr.prev-line { background: #fffbeb; }
 .sidebar a { display: block; padding: 9px 12px; border-radius: 8px; color: #1a1a1a; font-weight: 600; font-size: 15px; }
 .sidebar a:hover { background: #e8eef5; text-decoration: none; }
 .sidebar a.active { background: #0f2a4a; color: #fff; }
-.drawer-btn { display: none; margin-top: 10px; background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 8px; padding: 7px 14px; font-size: 14px; font-weight: 700; cursor: pointer; }
+.drawer-btn { display: none; margin-top: 10px; background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.35); border-top: 2px solid rgba(255,255,255,.55); border-radius: 8px; padding: 9px 14px; font-size: 14px; font-weight: 700; cursor: pointer; text-align: left; }
 @media (min-width: 641px) { .tabbar { display: none; } }
 @media (max-width: 820px) {
-  .drawer-btn { display: inline-block; }
+  .drawer-btn { display: block; width: 100%; }
   .sidebar { position: fixed; left: 0; top: 0; bottom: 0; z-index: 90; width: 252px; background: #fff; box-shadow: 2px 0 16px rgba(0,0,0,.25); transform: translateX(-105%); transition: transform .18s ease; padding-top: 20px; overflow-y: auto; }
   body.drawer-open .sidebar { transform: none; }
 }
