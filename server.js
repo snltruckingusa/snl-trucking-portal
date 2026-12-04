@@ -74,7 +74,10 @@ app.use((req, res, next) => {
 // CPA accounts (the company's accountant) are fenced to the read-only
 // accounting sections: his overview, Settlement, Invoice, A/R, A/P and Fuel —
 // GET requests only, so no write of any kind can pass, and driver
-// files / personal documents stay out of reach entirely.
+// files / personal documents stay out of reach entirely. /search is
+// allowed as a GET: the search route itself scopes CPA results to
+// those same sections (loads/drivers link to Settlement, documents
+// are business documents only).
 app.use((req, res, next) => {
   const u = req.session && req.session.user;
   if (u && u.role === 'cpa') {
@@ -87,6 +90,7 @@ app.use((req, res, next) => {
       || req.path === '/ap' || req.path.startsWith('/ap/')
       || req.path === '/fuel' || req.path.startsWith('/fuel/')
       || req.path === '/bizdocs' || req.path.startsWith('/bizdocs/')
+      || req.path === '/search'
     || req.path === '/ledger' || req.path.startsWith('/ledger/'));
     if (!authPage && !readSection) return res.redirect('/cpa');
   }
@@ -113,10 +117,12 @@ app.get('/health', (req, res) => res.status(200).json({ ok: true }));
 // Routes
 app.use('/', require('./routes/pages'));
 app.use('/', require('./routes/auth'));
+app.use('/', require('./routes/search'));
 app.use('/drivers', require('./routes/drivers'));
 app.use('/loads', require('./routes/loads'));
 app.use('/fuel', require('./routes/fuel'));
 app.use('/receipts', require('./routes/receipts'));
+app.use('/', require('./routes/trace'));
 app.use('/settlement', require('./routes/settlement'));
 app.use('/invoice', require('./routes/invoice'));
 app.use('/ar', require('./routes/ar'));
