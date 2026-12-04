@@ -92,6 +92,43 @@ router.get('/', requireLogin, async (req, res) => {
     );
     const events = decorate(r.rows);
 
+    // Maintenance schedule due dates (Dec 4, 2026): every schedule
+    // item with a recorded last-done date also appears here, once, on
+    // its computed next-due date, as a read-only Truck schedule entry
+    // (id null + maint flag — the view links it to the schedule board
+    // instead of offering Delete). Items with no last-done date have
+    // no next due and never appear. The require and the query sit
+    // INSIDE the try/catch on purpose: if the schedule table is
+    // missing (or the lib has not landed yet), the calendar simply
+    // renders without these entries — a calendar source must never
+    // take the portal down (the Nov 23 lesson). Dates pass through
+    // the lib's null-guarded isoOf, never helpers.toISODate directly.
+    let allMaint = [];
+    try {
+      const MS = require('../lib/maint-schedule');
+      const msRows = (await query(
+        'SELECT * FROM maintenance_schedule WHERE active = TRUE AND last_done IS NOT NULL ORDER BY truck_number, id'
+      )).rows;
+      msRows.forEach((r) => {
+        const lastDone = MS.isoOf(r.last_done, toISODate);
+        const nextDue = MS.nextDueISO(lastDone, r.interval_months);
+        if (!nextDue) return;
+        allMaint.push({
+          id: null, maint: true, kind: 'truck', kindLabel: KINDS.truck,
+          title: '🔧 ' + r.item_name + ' due',
+          note: 'Maintenance schedule — last done ' + lastDone,
+          truck_number: r.truck_number, driver_name: null,
+          who: '#' + normTruck(r.truck_number),
+          start: nextDue, end: nextDue,
+          created_by_name: 'Maintenance schedule', created_by_driver_id: null,
+        });
+      });
+    } catch (e) {
+      console.error('[calendar] maintenance schedule source skipped:', e.message);
+      allMaint = [];
+    }
+    const maintEvents = allMaint.filter((e) => e.start >= first && e.start <= last);
+
     // Month grid, weeks starting Sunday.
     const offset = new Date(y, m, 1).getDay();
     const cellCount = Math.ceil((offset + lastDay) / 7) * 7;
@@ -103,7 +140,7 @@ router.get('/', requireLogin, async (req, res) => {
         date: ds,
         day: d.getDate(),
         inMonth: d.getMonth() === m,
-        events: events.filter((e) => e.start && e.end && e.start <= ds && ds <= e.end),
+        events: events.concat(maintEvents).filter((e) => e.start && e.end && e.start <= ds && ds <= e.end),
       });
     }
 
@@ -118,6 +155,7 @@ router.get('/', requireLogin, async (req, res) => {
        ORDER BY e.start_date, e.id`,
       [today, horizonStr]
     );
+    const maintUpcoming = allMaint.filter((e) => e.start >= today && e.start <= horizonStr);
 
     const prev = new Date(y, m - 1, 1);
     const next = new Date(y, m + 1, 1);
@@ -126,7 +164,7 @@ router.get('/', requireLogin, async (req, res) => {
 
     res.render('calendar', {
       title: 'Calendar',
-      cells, events, upcoming: decorate(up.rows),
+      cells, events, upcoming: decorate(up.rows).concat(maintUpcoming).sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)),
       monthLabel: `${MONTH_NAMES[m]} ${y}`,
       prevM: `${prev.getFullYear()}-${pad(prev.getMonth() + 1)}`,
       nextM: `${next.getFullYear()}-${pad(next.getMonth() + 1)}`,
