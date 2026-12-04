@@ -811,3 +811,74 @@ ALTER TABLE profile_changes ADD COLUMN IF NOT EXISTS email TEXT;
 -- server.js fence enforces the boundary.
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
 ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('admin','driver','mechanic','cpa','eld'));
+
+-- Truck maintenance schedule (Dec 4, 2026, Eric).
+--
+-- Eric's standing rules, the same for every truck: PM service every
+-- 2 months (engine oil, oil filter, fuel filter, water separator),
+-- air filter every 4 months, Dave's monthly inspection every month,
+-- federal annual inspection every 12 months. All intervals are
+-- CALENDAR months, anchored per truck on its own last-done date —
+-- rolling anchors, never one fleet-wide day.
+--
+-- next_due is NOT stored: it is always last_done + interval_months,
+-- computed in lib/maint-schedule.js, so the stored record can never
+-- drift from the rule. A NULL last_done means "not recorded yet" —
+-- a state of its own, never shown as overdue.
+--
+-- APPEND to schema.sql (seed.js runs the whole file at every boot;
+-- every statement here is idempotent).
+
+CREATE TABLE IF NOT EXISTS maintenance_schedule (
+  id              SERIAL PRIMARY KEY,
+  truck_number    TEXT NOT NULL,
+  item_key        TEXT NOT NULL,
+  item_name       TEXT NOT NULL,
+  detail          TEXT,
+  interval_months INTEGER NOT NULL,
+  last_done       DATE,
+  active          BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (truck_number, item_key)
+);
+
+-- Completion history for the schedule itself. The same completion ALSO
+-- writes a row into mechanic_logs (see routes/maintenance-schedule.js),
+-- so the truck's work history stays in one place on /maintenance and
+-- /mytruck; this table is the schedule's own audit trail (who marked
+-- what done, and when they said it happened).
+CREATE TABLE IF NOT EXISTS maintenance_schedule_history (
+  id          SERIAL PRIMARY KEY,
+  schedule_id INTEGER NOT NULL REFERENCES maintenance_schedule(id),
+  truck_number TEXT NOT NULL,
+  item_key    TEXT NOT NULL,
+  done_on     DATE NOT NULL,
+  note        TEXT,
+  entered_by  TEXT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_maint_sched_truck ON maintenance_schedule (truck_number);
+CREATE INDEX IF NOT EXISTS idx_maint_sched_hist ON maintenance_schedule_history (schedule_id, done_on);
+
+-- Seed the four standing items for every registered truck (the vehicle
+-- register, plus any truck a driver is assigned to). Runs at every
+-- boot; ON CONFLICT DO NOTHING keeps entered last_done dates safe, and
+-- a truck registered later picks up its four items on the next boot.
+INSERT INTO maintenance_schedule (truck_number, item_key, item_name, detail, interval_months)
+SELECT t.truck_number, i.item_key, i.item_name, i.detail, i.interval_months
+FROM (
+  SELECT REPLACE(truck_number, '#', '') AS truck_number FROM vehicles
+   WHERE truck_number IS NOT NULL AND truck_number <> ''
+  UNION
+  SELECT REPLACE(truck_number, '#', '') FROM drivers
+   WHERE truck_number IS NOT NULL AND truck_number <> ''
+) t
+CROSS JOIN (VALUES
+  ('pm_service',         'PM Service',                'Engine oil · Oil filter · Fuel filter · Water separator', 2),
+  ('air_filter',         'Air Filter Replacement',    'Engine air filter',                                       4),
+  ('monthly_inspection', 'Monthly Inspection (Dave)', 'Inspection + grease · written report · $100 per truck',   1),
+  ('annual_inspection',  'Federal Annual Inspection', '49 CFR 396.17 — sticker and report kept on file',         12)
+) AS i(item_key, item_name, detail, interval_months)
+ON CONFLICT (truck_number, item_key) DO NOTHING;
