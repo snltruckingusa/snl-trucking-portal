@@ -59,6 +59,25 @@
     </ul>
     <% } %>
 
+<%# Dashboard surfacing for the maintenance schedule (Dec 4, 2026) —
+    VIEW side. Paste into views/dashboard.ejs inside the admin
+    "To check today" card, after the "Documents expiring" block.
+    Dates print as ISO strings (the route hands over ISO strings, the
+    same format fmtDate produces). Guarded with typeof so the
+    dashboard renders unchanged before the route snippet lands. %>
+    <h3>Maintenance due</h3>
+    <% if (typeof maintDue === 'undefined' || !maintDue.length) { %><p class="notice">None due within 14 days.</p><% } else { %>
+    <ul class="check-list">
+      <% maintDue.forEach(function(it){ %>
+      <li><b>#<%= it.truck_number %></b> — <%= it.item_name %> · due <%= it.next_due %>
+        <% if (it.status === 'overdue') { %><span class="badge flag">Overdue <%= -it.days %>d</span>
+        <% } else if (it.days === 0) { %><span class="badge warn">Due today</span>
+        <% } else { %><span class="badge warn">Due in <%= it.days %>d</span><% } %>
+        <a class="btn small" href="/maintenance/schedule">Schedule</a></li>
+      <% }) %>
+    </ul>
+    <% } %>
+
     <h3>Missing evidence (last 3 weeks)</h3>
     <% if (typeof missingEvidence === 'undefined' || !missingEvidence.length) { %><p class="notice">None.</p><% } else { %>
     <% function stageCell(v){ if (v === 'have') return '✓'; if (v === 'missing') return '<span class="badge flag">✗</span>'; return '—'; } %>
