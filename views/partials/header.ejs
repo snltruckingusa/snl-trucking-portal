@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><%= typeof title !== 'undefined' ? title + ' — ' : '' %>S&L Trucking Portal</title>
+<title><%= typeof title !== 'undefined' ? title + ' — ' : '' %>S&L ERP</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body class="<%= user && user.role !== 'admin' ? 'has-tabbar' : '' %>">
@@ -13,22 +13,24 @@
   // route has to change. (Frame redesign, Nov 15, 2026.)
   var p = (typeof path !== 'undefined' && path) ? path : '/';
   var sec = 'home', subs = [], top = [];
-  var topHref = { home: '/', drivers: '/drivers', loads: '/loads', calendar: '/calendar', training: '/training', settlement: '/settlement', invoice: '/invoice', ar: '/ar', ap: '/ap', maintenance: '/dvir', audit: '/audit', more: '/more', pay: '/settlement', myfile: '/documents', mytruck: '/mytruck', cpa: '/cpa', fuel: '/fuel', plan: '/plan' };
+  var topHref = { home: '/', drivers: '/drivers', loads: '/loads', calendar: '/calendar', training: '/training', settlement: '/settlement', invoice: '/invoice', ar: '/ar', ap: '/ap', maintenance: '/mytruck', inspections: '/dvir', audit: '/audit', more: '/more', pay: '/settlement', myfile: '/documents', mytruck: '/mytruck', cpa: '/cpa', fuel: '/fuel', plan: '/plan' };
   if (user && user.role === 'admin') {
-    top = [ ['/', 'Home'], ['/loads', 'Loads'], ['/settlement', 'Settlement'], ['/invoice', 'Invoice'], ['/dvir', 'Maintenance'], ['/ap', 'A/P'], ['/ar', 'A/R'], ['/cpa', 'CPA'], ['/drivers', 'Drivers'], ['/calendar', 'Calendar'], ['/training', 'Training'], ['/audit', 'Audit'], ['/plan', 'Plan'], ['/more', 'More'] ];
+    top = [ ['/', 'Home'], ['/loads', 'Loads'], ['/settlement', 'Settlement'], ['/invoice', 'Invoice'], ['/mytruck', 'Maintenance'], ['/dvir', 'Inspections'], ['/ap', 'A/P'], ['/ar', 'A/R'], ['/cpa', 'CPA'], ['/drivers', 'Drivers'], ['/calendar', 'Calendar'], ['/training', 'Training'], ['/audit', 'Audit'], ['/plan', 'Plan'], ['/more', 'More'] ];
     if (p === '/') { sec = 'home'; subs = [ ['/', 'Dashboard'] ]; }
     else if (p.startsWith('/drivers') || p.startsWith('/documents') || p.startsWith('/users')) { sec = 'drivers'; subs = [ ['/drivers', 'All Drivers'], ['/drivers/overview', 'Driver Overview'], ['/documents', 'Documents Review'], ['/users', 'Logins'] ]; }
     else if (p.startsWith('/loads') || p.startsWith('/fuel') || p.startsWith('/receipts') || p.startsWith('/settlement/mpg')) { sec = 'loads'; subs = [ ['/loads', 'Loads'], ['/fuel', 'Fuel'], ['/settlement/mpg', 'MPG'], ['/receipts', 'Receipts'] ]; }
     else if (p.startsWith('/calendar')) { sec = 'calendar'; subs = [ ['/calendar', 'Shared Calendar'] ]; }
     else if (p.startsWith('/training')) { sec = 'training'; subs = [ ['/training', 'Training'] ]; }
-    else if (p.startsWith('/settlement')) { sec = 'settlement'; subs = [ ['/settlement', 'Weekly Settlement'] ]; }
+    else if (p.startsWith('/settlement')) { sec = 'settlement'; subs = [ ['/settlement', 'Weekly Settlement'], ['/settlement/trace', 'Trace'] ]; }
     else if (p.startsWith('/invoice')) { sec = 'invoice'; subs = [ ['/invoice', 'Weekly Claim'] ]; }
     else if (p.startsWith('/ar')) { sec = 'ar'; subs = [ ['/ar', 'Receivables'] ]; }
     else if (p.startsWith('/ap')) { sec = 'ap'; subs = [ ['/ap', 'Payables'] ]; }
     else if (p.startsWith('/cpa') || p.startsWith('/bizdocs') || p.startsWith('/ledger')) { sec = 'cpa'; subs = [ ['/cpa', 'CPA Overview'], ['/bizdocs', 'Business Documents'], ['/ledger', 'Ledger'] ]; }
     else if (p.startsWith('/audit') || p.startsWith('/issued')) { sec = 'audit'; subs = [ ['/audit', 'DQF & Vehicle Audit'], ['/issued', 'Issued Items'] ]; }
     else if (p.startsWith('/plan')) { sec = 'plan'; subs = [ ['/plan', 'Plan & Diary'] ]; }
-    else if (p.startsWith('/dvir') || p.startsWith('/mytruck') || p.startsWith('/maintenance')) { sec = 'maintenance'; subs = [ ['/mytruck', 'Vehicle Register'], ['/maintenance', 'Maintenance'], ['/dvir', 'Inspections'] ]; }
+    else if (p.startsWith('/mytruck') || p.startsWith('/maintenance')) { sec = 'maintenance'; subs = [ ['/mytruck', 'Vehicle Register'], ['/maintenance', 'Maintenance'] ]; }
+    else if (p.startsWith('/dvir')) { sec = 'inspections'; subs = [ ['/dvir', 'Inspections'] ]; }
+    else if (p.startsWith('/search')) { sec = 'home'; subs = [ ['/', 'Dashboard'] ]; }
     else { sec = 'more'; subs = [ ['/instructions', 'Company Rules'], ['/manual', 'Portal Manual'], ['/rates', 'Rates & Pay'], ['/benefits', 'Benefits'] ]; }
   } else if (user && user.role === 'driver') {
     top = [ ['/', 'Home'], ['/loads', 'Loads'], ['/settlement', 'Pay'], ['/mytruck', 'My Truck'], ['/documents', 'My File'], ['/calendar', 'Calendar'], ['/training', 'Training'], ['/more', 'More'] ];
@@ -40,6 +42,7 @@
     else if (p.startsWith('/documents')) { sec = 'myfile'; subs = [ ['/documents', 'My File'] ]; }
     else if (p.startsWith('/mytruck')) { sec = 'mytruck'; subs = [ ['/mytruck', 'My Truck'], ['/mytruck/repairs', 'Repairs'], ['/dvir', 'DVIR'] ]; }
     else if (p.startsWith('/dvir')) { sec = 'mytruck'; subs = [ ['/mytruck', 'My Truck'], ['/mytruck/repairs', 'Repairs'], ['/dvir', 'DVIR'] ]; }
+    else if (p.startsWith('/search')) { sec = 'home'; subs = [ ['/', 'Home'], ['/safety', 'Safety Training'] ]; }
     else { sec = 'more'; subs = [ ['/more', 'More'], ['/instructions', 'Company Rules'], ['/manual', 'Portal Manual'], ['/rates', 'Rates & Pay'], ['/benefits', 'Benefits'] ]; }
   } else if (user && user.role === 'cpa') {
     // CPA frame: accounting sections only, all read-only (the server
@@ -56,7 +59,7 @@
     // ELD vendor frame: DVIR only (the server middleware fences the
     // role to read-only GETs on /dvir).
     top = [ ['/dvir', 'Inspections'] ];
-    sec = 'maintenance'; subs = [ ['/dvir', 'Inspections'] ];
+    sec = 'inspections'; subs = [ ['/dvir', 'Inspections'] ];
   }
   // Longest matching sidebar href is the active one.
   var activeSub = '';
@@ -64,16 +67,31 @@
     if ((p === s[0] || (s[0].length > 1 && p.startsWith(s[0] + '/'))) && s[0].length > activeSub.length) activeSub = s[0];
   });
   var framed = !!(user && user.role !== 'mechanic' && top.length);
+  // Global search (header redesign, Dec 4, 2026): the center box is
+  // offered only to roles whose /search results stay inside their own
+  // fence — admin, driver, cpa. Mechanic and eld never see the box
+  // (and the server fences + the route itself bounce them anyway).
+  var canSearch = !!(user && (user.role === 'admin' || user.role === 'driver' || user.role === 'cpa'));
 %>
 <header class="topbar">
-  <div class="brand">S&amp;L Trucking <span class="sub">snltruckingusa.com</span></div>
-  <% if (user) { %>
-  <div class="who">
-    <%= user.username %>
-    <% if (user.role === 'admin') { %>(Admin)<% } else if (user.role === 'mechanic') { %>(Mechanic)<% } else if (user.role === 'cpa') { %>(CPA)<% } else if (user.role === 'eld') { %>(ELD)<% } else { %>(<%= user.driver_name || 'Driver' %><% if (user.truck_number) { %> #<%= user.truck_number %><% } %>)<% } %>
-    · <a class="who-link" href="/change-password">Password</a>
-    · <a class="who-link" href="/logout">Logout</a>
+  <div class="topbar-main">
+    <div class="brand">S&amp;L ERP <span class="sub">snltruckingusa.com</span></div>
+    <% if (canSearch) { %>
+    <form class="hdr-search" method="GET" action="/search" role="search">
+      <input type="search" name="q" value="<%= typeof searchQ !== 'undefined' && searchQ ? searchQ : '' %>" placeholder="Container, driver, load…" aria-label="Search loads, drivers and documents">
+      <button type="submit">Search</button>
+    </form>
+    <% } %>
+    <% if (user) { %>
+    <div class="who">
+      <%= user.username %>
+      <% if (user.role === 'admin') { %>(Admin)<% } else if (user.role === 'mechanic') { %>(Mechanic)<% } else if (user.role === 'cpa') { %>(CPA)<% } else if (user.role === 'eld') { %>(ELD)<% } else { %>(<%= user.driver_name || 'Driver' %><% if (user.truck_number) { %> #<%= user.truck_number %><% } %>)<% } %>
+      · <a class="who-link" href="/change-password">Password</a>
+      · <a class="who-link" href="/logout">Logout</a>
+    </div>
+    <% } %>
   </div>
+  <% if (user) { %>
   <% if (framed) { %>
   <nav class="topnav">
     <% top.forEach(function (t) { %><a href="<%= t[0] %>" class="<%= topHref[sec] === t[0] ? 'active' : '' %>"><%= t[1] %></a><% }); %>
