@@ -1,0 +1,152 @@
+<%- include('partials/header', { title: 'Settlement Trace' }) %>
+<h1>Settlement Trace</h1>
+<p class="notice">The path stays beside you: pick a driver, then a load, and the load's evidence opens on the right — click any column to re-branch from there. Every figure is Settlement's own (same calculation as the Settlement page). <a href="/settlement?week=<%= wsISO %>">Open the Settlement page for this week →</a></p>
+
+<div class="tr-weeknav">
+  <a class="btn secondary" href="/settlement/trace?week=<%= prevWeek %>">← Prev week</a>
+  <b class="tr-weektitle"><%= weekLabel %></b>
+  <a class="btn secondary" href="/settlement/trace?week=<%= nextWeek %>">Next week →</a>
+</div>
+
+<div class="tr-panes">
+
+  <%# ---------- Pane 1: the week's drivers ---------- %>
+  <section class="tr-pane tr-pane1 card">
+    <h2 class="tr-pane-title">Drivers · Week of <%= wsISO %></h2>
+    <% if (!rows.length) { %>
+      <p class="notice">No active drivers.</p>
+    <% } %>
+    <% rows.forEach(function(r){ %>
+    <a class="tr-driver<%= r.driver.id === selDriverId ? ' on' : '' %>" href="<%= base %>&driver=<%= r.driver.id %>">
+      <span class="tr-driver-main">
+        <b><%= r.driver.name %></b>
+        <% if (r.driver.truck_number) { %><span class="tr-truck">#<%= r.driver.truck_number %></span><% } %>
+        <span class="tr-driver-sub"><%= money(r.revenue) %> revenue · <%= r.loads.length %> counted</span>
+      </span>
+      <b class="tr-driver-pay"><%= money(r.driverPay) %></b>
+    </a>
+    <% }) %>
+    <% if (rows.length) { %>
+    <div class="tr-pane-foot">
+      <span>Total driver pay</span><b><%= money(totals.driverPay) %></b>
+    </div>
+    <% } %>
+  </section>
+
+  <%# ---------- Pane 2: the selected driver's statement detail ---------- %>
+  <section class="tr-pane tr-pane2 card">
+    <% if (!sel) { %>
+      <h2 class="tr-pane-title">Statement</h2>
+      <p class="notice">Pick a driver.</p>
+    <% } else { %>
+    <h2 class="tr-pane-title"><%= sel.driver.name %> — statement detail</h2>
+    <% if (!entries.length) { %>
+      <p class="notice">No counted loads this week.</p>
+    <% } %>
+    <% entries.forEach(function(e){ %>
+    <a class="tr-entry<%= entry && e.id === entry.id && e.leg === entry.leg ? ' on' : '' %>" href="<%= base %>&driver=<%= selDriverId %>&load=<%= e.id %>&leg=<%= e.leg %>">
+      <span class="tr-entry-main">
+        <span class="tr-entry-top">
+          <b><%= e.disp || e.container || ('Load #' + e.id) %></b>
+          <% if (e.leg === 1) { %><span class="badge leg">Leg 1</span><% } else if (e.leg === 2) { %><span class="badge leg">Leg 2</span><% } %>
+        </span>
+        <span class="tr-entry-sub"><%= e.dateISO %><% if (e.chips.length) { %> · <% e.chips.forEach(function(c, i){ %><%= i ? ' · ' : '' %><%= c.label %> <%= money(c.amount) %><% }) %><% } %></span>
+      </span>
+      <b class="tr-entry-amt"><%= money(e.amount) %></b>
+    </a>
+    <% }) %>
+    <div class="tr-summary">
+      <div class="tr-sum-row"><span>Revenue</span><b><%= money(sel.revenue) %></b></div>
+      <% if (sel.prepullCredit) { %><div class="tr-sum-row sub"><span>incl. approved prepull credit</span><span>+<%= money(sel.prepullCredit) %></span></div><% } %>
+      <div class="tr-sum-row"><span>Fuel</span><b>−<%= money(sel.fuelCost) %></b></div>
+      <div class="tr-sum-row"><span>Insurance (<%= sel.daysWorked %> day<%= sel.daysWorked === 1 ? '' : 's' %>)</span><b>−<%= money(sel.insurance) %></b></div>
+      <div class="tr-sum-row"><span>Net</span><b><%= money(sel.net) %></b></div>
+      <div class="tr-sum-row"><span>Split</span><b><%= sel.splitPct %>%</b></div>
+      <% if (sel.downtime) { %><div class="tr-sum-row sub"><span>incl. downtime pay (not split)</span><span>+<%= money(sel.downtime) %></span></div><% } %>
+      <div class="tr-sum-row pay"><span>Driver pay</span><b><%= money(sel.driverPay) %></b></div>
+      <div class="tr-sum-row"><span>Company net</span><b><%= money(sel.companyNet) %></b></div>
+      <% if (sel.weekendApplied) { %><p class="notice">Weekend 70% rule applied for this driver-week (owner-confirmed).</p><% } %>
+    </div>
+    <% } %>
+  </section>
+
+  <%# ---------- Pane 3: the selected load's evidence ---------- %>
+  <section class="tr-pane tr-pane3 card">
+    <% if (!entry) { %>
+      <h2 class="tr-pane-title">Evidence</h2>
+      <p class="notice">Pick a load to see what its money rests on.</p>
+    <% } else if (!load) { %>
+      <h2 class="tr-pane-title">Evidence</h2>
+      <p class="notice">Load record not found.</p>
+    <% } else { %>
+    <h2 class="tr-pane-title"><%= load.container_no || ('Load #' + load.id) %> · <%= load.delivery || '' %></h2>
+    <p class="tr-load-meta">
+      <span class="badge progress"><%= progressLabels[load.progress] || load.progress %></span>
+      <% if (load.yard_drop) { %><span class="badge warn">At yard</span><% } %>
+      <span><%= load.pickup || 'GPA' %> → <%= load.delivery || '' %></span>
+    </p>
+
+    <h3 class="tr-h3">Counted in this week</h3>
+    <% loadEntries.forEach(function(x){ %>
+    <div class="tr-counted<%= x.leg === entry.leg ? ' on' : '' %>">
+      <span><% if (x.leg === 1) { %>Leg 1<% } else if (x.leg === 2) { %>Leg 2<% } else { %>Full load<% } %> · <%= x.dateISO %></span>
+      <b><%= money(x.amount) %></b>
+    </div>
+    <% }) %>
+
+    <h3 class="tr-h3">Full load breakdown</h3>
+    <div class="tr-breakdown">
+      <% breakdown.forEach(function(b){ %>
+      <div class="tr-bd-row"><span><%= b.label %><% if (b.note) { %> <span class="tr-note">(<%= b.note %>)</span><% } %></span><b><%= money(b.amount) %></b></div>
+      <% }) %>
+      <div class="tr-bd-row total"><span>Load total</span><b><%= money(loadFullTotal) %></b></div>
+      <div class="tr-bd-row"><span>Miles</span><b><%= load.miles != null ? Number(load.miles) : 0 %></b></div>
+    </div>
+
+    <h3 class="tr-h3">Load facts</h3>
+    <div class="tr-facts">
+      <div><span>Load date</span><b><%= fmtDate(load.load_date) %></b></div>
+      <div><span>Delivered</span><b><%= load.delivered_on ? fmtDate(load.delivered_on) : '—' %></b></div>
+      <div><span>Returned</span><b><%= load.returned_on ? fmtDate(load.returned_on) : '—' %></b></div>
+      <% if (load.bol_ref) { %><div><span>BOL</span><b><%= load.bol_ref %></b></div><% } %>
+      <% if (load.load_pin) { %><div><span>Load PIN</span><b><%= load.load_pin %></b></div><% } %>
+      <% if (load.empty_container) { %><div><span>Empty container</span><b><%= load.empty_container %></b></div><% } %>
+      <% if (load.empty_pin) { %><div><span>Empty PIN</span><b><%= load.empty_pin %></b></div><% } %>
+      <div><span>Status</span><b><%= load.status %></b></div>
+    </div>
+    <% if (load.notes) { %><p class="notice"><%= load.notes %></p><% } %>
+
+    <h3 class="tr-h3">Documents · 근거</h3>
+    <% if (!evidence.length) { %>
+      <p class="notice">No evidence on file yet.</p>
+    <% } else { %>
+    <ul class="tr-evidence">
+      <% evidence.forEach(function(ev){ %>
+      <li>
+        <a href="/loads/evidence/<%= ev.id %>/photo" target="_blank"><%= stageLabels[ev.stage] || ev.stage %></a>
+        <span class="tr-note"><%= ev.uploaded_by || '' %> · <%= fmtDate(ev.created_at) %></span>
+      </li>
+      <% }) %>
+    </ul>
+    <% } %>
+    <% if (load.ticket_photo) { %><p class="notice">Ticket photo on file (legacy upload).</p><% } %>
+
+    <h3 class="tr-h3">Prepull links</h3>
+    <% if (!prepullLinks.length && !Number(load.prepull)) { %>
+      <p class="notice">No prepull work tied to this load.</p>
+    <% } %>
+    <% prepullLinks.forEach(function(p){ %>
+    <div class="tr-counted">
+      <span><%= nameById[p.driver_id] || ('Driver #' + p.driver_id) %> · <%= p.kind || 'prepull' %> · <%= fmtDate(p.work_date) %> · <%= p.status %></span>
+      <b><%= money(p.amount) %></b>
+    </div>
+    <% }) %>
+    <% if (Number(load.prepull)) { %>
+      <p class="notice">This load carries a <%= money(load.prepull) %> prepull amount in its own fields (in the breakdown above).</p>
+    <% } %>
+    <p class="tr-openload"><a href="/loads">Open the load on the Loads page →</a></p>
+    <% } %>
+  </section>
+
+</div>
+<%- include('partials/footer') %>
