@@ -358,3 +358,8 @@ label { color: var(--ds-ink2); }
   .badge { border: 1px solid #999; }
   .topbar { box-shadow: none; }
 }
+
+/* Maintenance schedule (Dec 4, 2026) — append to public/style.css.
+   One new badge state; everything else reuses the portal's existing
+   .card / .badge.ok / .badge.warn / .badge.flag / .check-list styles. */
+.badge.unset { background: #e5e7eb; color: #374151; }
