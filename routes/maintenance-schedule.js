@@ -98,18 +98,33 @@ async function loadBoard(todayISO) {
 
 router.get('/schedule', async (req, res) => {
   const todayISO = toISODate(new Date());
-  const { board, dueNow } = await loadBoard(todayISO);
-  res.render('maintenance-schedule', {
-    board,
-    dueNow,
-    isAdmin: isAdmin(req),
-    isMechanic: roleOf(req) === 'mechanic',
-    todayISO,
-    notice: req.query.notice || '',
-  });
+  try {
+    const { board, dueNow } = await loadBoard(todayISO);
+    res.render('maintenance-schedule', {
+      board,
+      dueNow,
+      isAdmin: isAdmin(req),
+      isMechanic: roleOf(req) === 'mechanic',
+      todayISO,
+      notice: req.query.notice || '',
+    });
+  } catch (err) {
+    // Never let a schedule-table problem kill the whole process
+    // (Dec 4, 2026: a missing table crashed the server on every visit).
+    console.error('maintenance schedule board failed:', err.message);
+    res.render('maintenance-schedule', {
+      board: [],
+      dueNow: [],
+      isAdmin: isAdmin(req),
+      isMechanic: roleOf(req) === 'mechanic',
+      todayISO,
+      notice: 'Schedule temporarily unavailable — please try again shortly.',
+    });
+  }
 });
 
 router.post('/schedule/:id/done', async (req, res) => {
+ try {
   const role = roleOf(req);
   const r = await query('SELECT * FROM maintenance_schedule WHERE id = $1', [req.params.id]);
   if (!r.rows.length) return res.status(404).send('Not found.');
@@ -148,12 +163,17 @@ router.post('/schedule/:id/done', async (req, res) => {
   res.redirect('/maintenance/schedule?notice=' + encodeURIComponent(
     '#' + row.truck_number + ' ' + row.item_name + ' — done ' + doneOn
     + '. Next due ' + (MS.nextDueISO(doneOn, row.interval_months) || '') + '.'));
+ } catch (err) {
+  console.error('maintenance schedule done failed:', err.message);
+  return res.redirect('/maintenance/schedule?notice=' + encodeURIComponent('Something went wrong — nothing was changed.'));
+ }
 });
 
 // Anchor edit (admin only): set or clear the last-done date WITHOUT
 // logging a completion — this is how real history gets seeded and how
 // a wrong date gets fixed. Also carries the item's active toggle.
 router.post('/schedule/:id/edit', async (req, res) => {
+ try {
   if (!isAdmin(req)) return res.status(403).send('Forbidden.');
   const r = await query('SELECT * FROM maintenance_schedule WHERE id = $1', [req.params.id]);
   if (!r.rows.length) return res.status(404).send('Not found.');
@@ -168,6 +188,10 @@ router.post('/schedule/:id/edit', async (req, res) => {
   );
   res.redirect('/maintenance/schedule?notice=' + encodeURIComponent(
     '#' + r.rows[0].truck_number + ' ' + r.rows[0].item_name + ' — anchor updated.'));
+ } catch (err) {
+  console.error('maintenance schedule edit failed:', err.message);
+  return res.redirect('/maintenance/schedule?notice=' + encodeURIComponent('Something went wrong — nothing was changed.'));
+ }
 });
 
 module.exports = router;
