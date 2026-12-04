@@ -1,0 +1,83 @@
+<%- include('partials/header', { title: 'Search', searchQ: q }) %>
+<h1>Search</h1>
+<% if (!searched) { %>
+  <% if (tooShort) { %><div class="alert">Type at least 3 characters to search.</div><% } %>
+  <p class="notice">Search loads by container number, BOL, gate PIN or driver name; drivers by name or truck; documents by file name or driver. Results only ever cover what your account may already open.</p>
+<% } else { %>
+  <p class="notice">Results for “<%= q %>” — newest first, up to <%= limit %> per group.</p>
+
+  <div class="card">
+    <h2>Loads (<%= loads.rows.length %><% if (loads.capped) { %>+<% } %>)</h2>
+    <% if (!loads.rows.length) { %><p class="notice">No loads match.</p><% } else { %>
+    <div class="table-wrap"><table>
+      <tr><th>Container</th><th>Driver</th><th>Date</th><th>Pickup → Delivery</th><th>Status</th><th></th></tr>
+      <% loads.rows.forEach(function (l) { %>
+      <tr>
+        <td><strong><%= l.container_no || '—' %></strong><% if (l.bol_ref) { %><br><span class="sr-meta">BOL <%= l.bol_ref %></span><% } %></td>
+        <td><%= l.driver_name %><% if (l.driver_truck) { %> #<%= l.driver_truck %><% } %></td>
+        <td><%= fmtDate(l.load_date) %></td>
+        <td><%= l.pickup || '—' %> → <%= l.delivery || '—' %></td>
+        <td><span class="badge progress"><%= progressLabels[l.progress] || l.progress %></span> <span class="badge <%= l.status === 'confirmed' ? 'confirmed' : 'pending' %>"><%= l.status %></span></td>
+        <td><a class="btn small" href="<%= l.href %>">Open</a></td>
+      </tr>
+      <% }); %>
+    </table></div>
+    <% if (loads.capped) { %><p class="notice">Showing the first <%= limit %> loads — add more of the number or name to narrow it down.</p><% } %>
+    <% } %>
+  </div>
+
+  <% if (drivers) { %>
+  <div class="card">
+    <h2>Drivers (<%= drivers.rows.length %><% if (drivers.capped) { %>+<% } %>)</h2>
+    <% if (!drivers.rows.length) { %><p class="notice">No drivers match.</p><% } else { %>
+    <div class="table-wrap"><table>
+      <tr><th>Driver</th><th>Truck</th><th>Status</th><th></th></tr>
+      <% drivers.rows.forEach(function (d) { %>
+      <tr>
+        <td><strong><%= d.name %></strong></td>
+        <td><%= d.truck_number ? '#' + d.truck_number : '—' %></td>
+        <td><% if (d.active) { %><span class="badge good">Active</span><% } else { %><span class="badge flag">Inactive</span><% } %></td>
+        <td><a class="btn small" href="<%= d.href %>">Open</a></td>
+      </tr>
+      <% }); %>
+    </table></div>
+    <% if (drivers.capped) { %><p class="notice">Showing the first <%= limit %> drivers.</p><% } %>
+    <% } %>
+  </div>
+  <% } %>
+
+  <div class="card">
+    <h2><%= documents.kind === 'business' ? 'Business Documents' : 'Documents' %> (<%= documents.rows.length %><% if (documents.capped) { %>+<% } %>)</h2>
+    <% if (!documents.rows.length) { %><p class="notice">No documents match.</p><% } else { %>
+    <div class="table-wrap"><table>
+      <% if (documents.kind === 'business') { %>
+      <tr><th>Title</th><th>Category</th><th>Period</th><th>File</th><th>Uploaded</th><th></th></tr>
+      <% documents.rows.forEach(function (d) { %>
+      <tr>
+        <td><strong><%= d.title %></strong></td>
+        <td><%= d.category %></td>
+        <td><%= d.period_label || '—' %></td>
+        <td><%= d.original_name %></td>
+        <td><%= fmtDate(d.uploaded_at) %></td>
+        <td><a class="btn small" href="<%= d.href %>">Open</a></td>
+      </tr>
+      <% }); %>
+      <% } else { %>
+      <tr><th>File</th><th>Category</th><th>Driver</th><th>Expires</th><th>Uploaded</th><th></th></tr>
+      <% documents.rows.forEach(function (d) { %>
+      <tr>
+        <td><strong><%= d.original_name %></strong></td>
+        <td><%= d.categoryLabel %></td>
+        <td><%= d.driver_name %></td>
+        <td><%= d.expires_on ? fmtDate(d.expires_on) : '—' %></td>
+        <td><%= fmtDate(d.uploaded_at) %></td>
+        <td><a class="btn small" href="<%= d.href %>">Open</a></td>
+      </tr>
+      <% }); %>
+      <% } %>
+    </table></div>
+    <% if (documents.capped) { %><p class="notice">Showing the first <%= limit %> documents.</p><% } %>
+    <% } %>
+  </div>
+<% } %>
+<%- include('partials/footer') %>
