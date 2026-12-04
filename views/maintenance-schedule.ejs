@@ -1,0 +1,70 @@
+<%- include('partials/header', { title: 'Maintenance Schedule' }) %>
+<h1>Maintenance Schedule</h1>
+<p class="notice">The repeating truck work, on a calendar: <b>PM service every 2 months</b> (engine oil, oil filter, fuel filter, water separator) · <b>air filter every 4 months</b> · <b>Dave's monthly inspection every month</b> · <b>federal annual inspection every 12 months</b>. Each truck's clock runs from its own last-done date.</p>
+
+<% if (notice) { %><div class="card"><p class="notice"><%= notice %></p></div><% } %>
+
+<div class="card">
+  <h2>Due this month — all trucks</h2>
+  <% if (!dueNow.length) { %><p class="notice">Nothing overdue, and nothing else comes due this month.</p><% } else { %>
+  <ul class="check-list">
+    <% dueNow.forEach(function(it){ %>
+    <li><b>#<%= it.truck %></b> — <%= it.item_name %> · next due <%= it.next_due %>
+      <% if (it.status === 'overdue') { %><span class="badge flag">Overdue <%= -it.days %>d</span>
+      <% } else if (it.days === 0) { %><span class="badge warn">Due today</span>
+      <% } else { %><span class="badge warn">Due in <%= it.days %>d</span><% } %>
+    </li>
+    <% }) %>
+  </ul>
+  <% } %>
+</div>
+
+<% board.forEach(function(entry){ %>
+<div class="card">
+  <h2>Truck #<%= entry.truck %></h2>
+  <% if (!entry.items.length) { %>
+  <p class="notice">No schedule items yet — the four standing items are added automatically when the portal restarts after this truck is registered.</p>
+  <% } else { %>
+  <div class="table-wrap"><table>
+    <tr><th>Item</th><th>Includes</th><th>Every</th><th>Last done</th><th>Next due</th><th>Status</th><th></th></tr>
+    <% entry.items.forEach(function(it){ %>
+    <tr>
+      <td><b><%= it.item_name %></b><% if (!it.active) { %> <span class="badge unset">Paused</span><% } %></td>
+      <td><%= it.detail || '' %></td>
+      <td><%= it.interval_months %> mo</td>
+      <td><%= it.last_done || '—' %></td>
+      <td><%= it.next_due || '—' %></td>
+      <td>
+        <% if (!it.active) { %><span class="badge unset">Paused</span>
+        <% } else if (it.status === 'unset') { %><span class="badge unset">Not recorded yet</span>
+        <% } else if (it.status === 'overdue') { %><span class="badge flag">Overdue <%= -it.days %>d</span>
+        <% } else if (it.status === 'due') { %><span class="badge warn"><%= it.days === 0 ? 'Due today' : 'Due in ' + it.days + 'd' %></span>
+        <% } else { %><span class="badge ok">OK · <%= it.days %>d</span><% } %>
+      </td>
+      <td>
+        <% if (it.active && (isAdmin || (isMechanic && it.item_key === 'monthly_inspection'))) { %>
+        <form class="inline" method="POST" action="/maintenance/schedule/<%= it.id %>/done">
+          <input type="date" name="done_on" value="<%= todayISO %>" style="width:auto">
+          <button class="btn small" type="submit">Mark done</button>
+        </form>
+        <% } %>
+        <% if (isAdmin) { %>
+        <details>
+          <summary>Edit</summary>
+          <form method="POST" action="/maintenance/schedule/<%= it.id %>/edit" style="margin-top:8px">
+            <label>Last done (anchor) <input type="date" name="last_done" value="<%= it.last_done || '' %>"></label>
+            <label><input type="checkbox" name="active" <%= it.active ? 'checked' : '' %>> On schedule</label>
+            <button class="btn small" type="submit">Save</button>
+          </form>
+        </details>
+        <% } %>
+      </td>
+    </tr>
+    <% }) %>
+  </table></div>
+  <% } %>
+</div>
+<% }) %>
+
+<p class="notice">Marking an item done also writes it into the truck's mechanic log, so the work history stays in one place. "Not recorded yet" means no last-done date has been entered for that item — it is not overdue; use Edit to seed the real date.</p>
+<%- include('partials/footer') %>
