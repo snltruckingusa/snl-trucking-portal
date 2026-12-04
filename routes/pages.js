@@ -286,6 +286,37 @@ router.get('/', requireLogin, async (req, res) => {
      WHERE doc.expires_on IS NOT NULL AND doc.expires_on <= CURRENT_DATE + 60
      ORDER BY doc.expires_on ASC LIMIT 20`
   );
+
+  // [maint-schedule dashboard block - BEGIN]
+  // Maintenance schedule surfacing (Dec 4, 2026): items overdue or
+  // due within 14 days — the schedule board's threshold. Items with
+  // no last-done date ("not recorded yet") deliberately stay off the
+  // dashboard; they are a one-time seeding chore on the board.
+  // Guarded with try/catch: the dashboard must never go down because
+  // the schedule table is missing (e.g. this file lands before the
+  // schema append) or the query fails — it just shows no block.
+  let maintDue = [];
+  try {
+    const MS = require('../lib/maint-schedule');
+    const maintRows = (await query(
+      'SELECT * FROM maintenance_schedule WHERE active = TRUE AND last_done IS NOT NULL ORDER BY truck_number, id'
+    )).rows;
+    maintRows.forEach((r) => {
+      const item = MS.decorate({
+        truck_number: r.truck_number,
+        item_key: r.item_key,
+        item_name: r.item_name,
+        interval_months: r.interval_months,
+        last_done: MS.isoOf(r.last_done, toISODate),
+      }, today);
+      if (item.status === 'overdue' || item.status === 'due') maintDue.push(item);
+    });
+    maintDue.sort((a, b) => (a.next_due < b.next_due ? -1 : a.next_due > b.next_due ? 1 : 0));
+  } catch (e) {
+    console.error('dashboard: maintenance schedule unavailable -', e.message);
+    maintDue = [];
+  }
+  // [maint-schedule dashboard block - END]
   const mpgFlags = await query(
     `SELECT s.*, d.name AS driver_name
      FROM (SELECT DISTINCT ON (driver_id) * FROM settlements
@@ -330,6 +361,7 @@ router.get('/', requireLogin, async (req, res) => {
     receiptsTotal: parseFloat(receipts.rows[0].total),
     pending: pending.rows, drivers: drivers.rows,
     idleDrivers: idleDrivers.rows, expiringDocs: expiringDocs.rows, mpgFlags: mpgFlags.rows,
+    maintDue,
     missingEvidence, waivedLoads, stageLabels: STAGE_LABELS, siteMessages, vehicleMap,
     deliveryParts, pendingDelivery, pendingReturns,
   });
