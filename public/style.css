@@ -233,3 +233,128 @@ tbody tr:nth-child(even) td { background: #f8fafc; }
      The whole clicked path stays on the page; nothing collapses. */
   .tr-panes { grid-template-columns: 1fr; }
 }
+
+/* ---- Design pass (Dec 4, 2026) ----
+   The Portal Frame Mockup's design language, applied as a skin over
+   the header-redesign stylesheet. Tokens and values are the mockup's
+   own (~/workspace/ts-spaces/portal-frame-mockup/index.html :root,
+   light theme) — navy #12222f, orange accent #e06a12, blue-gray page
+   #eef1f4, soft card shadow, 12px card radius, pill badges. This
+   block is APPEND-ONLY: it re-skins existing selectors by coming
+   last at equal specificity; it changes no layout structure. The
+   one measurement it moves is --topbar-h: the skin gives .topnav
+   links 6px vertical padding (mockup strip feel), so the pinned
+   header recomputes as 16 (topbar padding) + 35 (row 1; the 32px
+   logo mark fits inside) + 40.5 (topnav: 6 margin + 22.5 line + 12
+   padding; the active item now uses an inset shadow, not a border)
+   = 91.5 -> 94px, erring high per the sticky build's rule. */
+:root {
+  --ds-bg: #eef1f4; --ds-surface: #ffffff; --ds-surface2: #f6f8fa;
+  --ds-ink: #17222d; --ds-ink2: #54626f; --ds-ink3: #8a97a3;
+  --ds-line: #dde3e9; --ds-navy: #12222f; --ds-navy2: #1b3245;
+  --ds-accent: #e06a12; --ds-accent-soft: #fdf0e4;
+  --ds-ok: #1c7c4d; --ds-ok-soft: #e6f4ec;
+  --ds-warn: #b07d10; --ds-warn-soft: #fbf3da;
+  --ds-bad: #c22f2f; --ds-bad-soft: #fbe9e9;
+  --ds-chip: #eef2f5;
+  --ds-radius: 12px; --ds-radius-sm: 9px;
+  --ds-shadow: 0 1px 2px rgba(18,34,47,.06), 0 4px 14px rgba(18,34,47,.05);
+  --ds-font: "Public Sans", -apple-system, "Segoe UI", Roboto, "Noto Sans KR", Arial, sans-serif;
+  --ds-font-head: "Archivo", "Public Sans", -apple-system, "Segoe UI", Roboto, "Noto Sans KR", Arial, sans-serif;
+  --topbar-h: 94px;
+}
+body { background: var(--ds-bg); color: var(--ds-ink); font-family: var(--ds-font); }
+h1, h2, h3 { font-family: var(--ds-font-head); letter-spacing: -.01em; }
+.footer { color: var(--ds-ink3); }
+.notice { color: var(--ds-ink3); }
+
+/* Header: mockup navy, orange logo mark, pill-strip nav. */
+.topbar { background: var(--ds-navy); box-shadow: 0 2px 8px rgba(18,34,47,.28); }
+.brand { display: flex; align-items: center; gap: 10px; font-family: var(--ds-font-head); }
+.brand .mark { width: 32px; height: 32px; flex: none; border-radius: 8px; background: var(--ds-accent); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 13px; letter-spacing: .02em; }
+.brand-name { font-size: 17px; font-weight: 700; line-height: 1.15; }
+.brand .sub { display: block; margin: 1px 0 0; font-size: 10.5px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: #9db2c2; opacity: 1; }
+.who { opacity: 1; color: #c7d3de; }
+.who-link { color: #eef3f7; }
+.topnav a { color: #b9c9d6; padding: 6px 10px; border-radius: 8px; }
+.topnav a:hover { color: #fff; background: var(--ds-navy2); }
+.topnav a.active { color: #fff; background: var(--ds-navy2); border-bottom: none; box-shadow: inset 0 -3px 0 var(--ds-accent); }
+.hdr-search input { border-color: rgba(255,255,255,.35); }
+.hdr-search button { background: var(--ds-accent); color: #fff; }
+.hdr-search button:hover { background: #f07f24; }
+.tabbar { background: var(--ds-navy); }
+
+/* Sidebar: white rail, pale-orange active item, count pills. */
+.sidebar { background: var(--ds-surface); border-right: 1px solid var(--ds-line); }
+.sidebar .side-title { color: var(--ds-ink3); }
+.sidebar a { border-radius: var(--ds-radius-sm); padding: 10px 12px; color: var(--ds-ink); font-weight: 500; }
+.sidebar a:hover { background: var(--ds-surface2); text-decoration: none; }
+.sidebar a.active { background: var(--ds-accent-soft); color: var(--ds-ink); font-weight: 700; box-shadow: inset 3px 0 0 var(--ds-accent); }
+.sidebar a .cnt { float: right; font-size: 11.5px; font-weight: 700; background: var(--ds-chip); color: var(--ds-ink2); border-radius: 99px; padding: 2px 8px; }
+.sidebar a .cnt.alert { background: var(--ds-bad-soft); color: var(--ds-bad); }
+
+/* Cards and stat tiles: white, soft border, mockup shadow. */
+.card { background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: var(--ds-radius); box-shadow: var(--ds-shadow); }
+.card > h2:first-child { background: var(--ds-surface2); border-bottom: 1px solid var(--ds-line); border-radius: 11px 11px 0 0; }
+.stat { background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: var(--ds-radius); box-shadow: var(--ds-shadow); }
+.stat .label { font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--ds-ink3); }
+.stat .value { font-family: var(--ds-font-head); font-size: 24px; font-weight: 800; }
+.groupbox { background: var(--ds-surface2); border: 1px solid var(--ds-line); border-radius: var(--ds-radius); }
+.boxitem { background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: 10px; }
+.load-card { background: var(--ds-surface); border: 1px solid var(--ds-line); border-left: 4px solid var(--ds-navy); border-radius: 10px; box-shadow: var(--ds-shadow); }
+.load-card .lc-meta { color: var(--ds-ink2); }
+
+/* Tables: hairline rows only (no cell grid), pale header row. */
+table { border: 1px solid var(--ds-line); border-radius: 10px; background: var(--ds-surface); }
+th, td { border-bottom: 1px solid var(--ds-line); border-right: none; padding: 10px 12px; }
+th { background: var(--ds-surface2); font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ds-ink3); }
+tbody tr:nth-child(even) td { background: transparent; }
+tr.closed td { background: var(--ds-ok-soft); }
+tr.prev-line { background: var(--ds-warn-soft); }
+
+/* Badges: the mockup's soft pills. */
+.badge { padding: 3px 10px; font-weight: 700; }
+.badge.confirmed, .badge.closed, .badge.good, .badge.ok { background: var(--ds-ok-soft); color: var(--ds-ok); }
+.badge.pending, .badge.open, .badge.warn { background: var(--ds-warn-soft); color: var(--ds-warn); }
+.badge.flag { background: var(--ds-bad-soft); color: var(--ds-bad); }
+.badge.progress { background: var(--ds-chip); color: var(--ds-navy2); }
+.badge.leg { background: var(--ds-accent-soft); color: var(--ds-accent); }
+
+/* Buttons and forms. */
+button, .btn { background: var(--ds-navy); border-radius: var(--ds-radius-sm); font-weight: 600; }
+button:hover, .btn:hover { background: var(--ds-navy2); }
+.btn.primary { background: var(--ds-accent); border-color: var(--ds-accent); color: #fff; }
+.btn.primary:hover { background: #f07f24; }
+.btn.secondary { background: var(--ds-surface); color: var(--ds-ink); border: 1px solid var(--ds-line); }
+.btn.secondary:hover { background: var(--ds-surface2); }
+.btn.danger { background: var(--ds-bad); }
+input, select, textarea { border: 1px solid var(--ds-line); border-radius: var(--ds-radius-sm); padding: 9px 12px; background: var(--ds-surface); color: var(--ds-ink); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--ds-accent); box-shadow: 0 0 0 3px var(--ds-accent-soft); }
+label { color: var(--ds-ink2); }
+.alert { background: var(--ds-warn-soft); border-color: var(--ds-warn); color: var(--ds-ink); border-radius: 10px; }
+.alert.error { background: var(--ds-bad-soft); border-color: var(--ds-bad); color: var(--ds-ink); }
+.alert.ok { background: var(--ds-ok-soft); border-color: var(--ds-ok); color: var(--ds-ink); }
+
+/* Trace view panes (applies when the trace-view .tr-* block is in
+   the same stylesheet, earlier than this block): cards already pick
+   up the .card skin above; the pane items get the mockup's picker
+   treatment — pale-orange selection with an accent edge. */
+.tr-driver, .tr-entry { border: 1px solid var(--ds-line); border-radius: 10px; background: var(--ds-surface); }
+.tr-driver:hover, .tr-entry:hover { border-color: #b9c9d6; }
+.tr-driver.on, .tr-entry.on { border-color: var(--ds-accent); background: var(--ds-accent-soft); box-shadow: inset 3px 0 0 var(--ds-accent); }
+.tr-truck, .tr-driver-sub, .tr-entry-sub, .tr-note, .tr-facts span { color: var(--ds-ink2); }
+.tr-pane-foot, .tr-summary { border-top: 1px solid var(--ds-line); }
+.tr-h3 { color: var(--ds-navy2); font-family: var(--ds-font-head); }
+.tr-counted { border: 1px solid var(--ds-line); border-radius: 8px; background: var(--ds-surface2); }
+.tr-counted.on { border-color: var(--ds-accent); background: var(--ds-accent-soft); }
+.tr-bd-row.total { border-top: 1px solid var(--ds-line); }
+.tr-sum-row.pay { border-top: 1px solid var(--ds-line); }
+
+/* Print: the skin must not leak into settlement/invoice printing —
+   shadows off, table headers plain, pills become outlined text. */
+@media print {
+  .card, .stat { box-shadow: none !important; }
+  th { background: #fff !important; }
+  .badge { border: 1px solid #999; }
+  .topbar { box-shadow: none; }
+}
