@@ -65,6 +65,8 @@ app.use((req, res, next) => {
   const u = req.session && req.session.user;
   if (u && u.role === 'mechanic') {
     const ok = req.path === '/mechanic' || req.path.startsWith('/mechanic/')
+      || req.path === '/maintenance/schedule'
+      || (req.method === 'POST' && /^\/maintenance\/schedule\/\d+\/done$/.test(req.path))
       || req.path === '/login' || req.path === '/logout' || req.path === '/change-password';
     if (!ok) return res.redirect('/mechanic');
   }
@@ -131,6 +133,7 @@ app.use('/documents', require('./routes/documents'));
 app.use('/start', require('./routes/start'));
 app.use('/dvir', require('./routes/dvir'));
 app.use('/maintenance', require('./routes/maintenance'));
+app.use('/maintenance', require('./routes/maintenance-schedule'));
 app.use('/mytruck', require('./routes/mytruck'));
 app.use('/mechanic', require('./routes/mechanic'));
 app.use('/audit', require('./routes/audit'));
