@@ -371,7 +371,7 @@ ALTER TABLE mechanic_logs ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
 -- the repair-entry page. The shop name is required on every entry —
 -- that, not the login, is the accountability.
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
-ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('admin','driver','mechanic','cpa'));
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('admin','driver','mechanic','cpa','eld'));
 
 -- Driver Overview profile fields (2026-11-15): date of birth, email and
 -- the license (CDL) number + issuing state live ON the driver record —
@@ -452,7 +452,7 @@ ALTER TABLE prepulls ADD COLUMN IF NOT EXISTS from_yard BOOLEAN NOT NULL DEFAULT
 -- server middleware to read-only accounting sections (settlement,
 -- invoice, fuel + his overview page). He never sees driver files.
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
-ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('admin','driver','mechanic','cpa'));
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('admin','driver','mechanic','cpa','eld'));
 -- Downtime / other pay (Eric, 2026-11-21): when a truck is down for
 -- repairs the driver still gets paid (e.g. $200/day). This is NOT load
 -- revenue: it is added to the driver's week pay in full, after the
