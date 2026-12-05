@@ -434,8 +434,8 @@
     /* Push, don't cover (Dec 5, 2026): while the panel is open the page
        shell grows from 1280 to 1680 so the panel takes its own 400px
        beside the list instead of floating over it. */
-    .shell { transition: max-width .25s ease; }
-    body.panel-open .shell { max-width: 1680px; }
+    body.panel-open .shell { max-width: 1680px; padding-right: 400px; box-sizing: border-box; }
+    .shell { transition: max-width .25s ease, padding-right .25s ease; }
     .edit-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; margin-bottom: 10px; }
     .edit-panel-title { font-size: 16px; font-weight: 700; }
     .edit-panel-close { font-size: 15px; line-height: 1; }
