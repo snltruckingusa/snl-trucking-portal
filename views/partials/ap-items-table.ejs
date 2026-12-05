@@ -10,7 +10,7 @@
     <td><%= it.cadence %><% if (it.autopay) { %> · autopay<% } %></td>
     <td><%= it.nextDueISO || '—' %></td>
     <td><%= it.method || '' %></td>
-    <% if (canWrite) { %><td class="num"><a href="/ap/items/<%= it.id %>/edit">Edit →</a></td><% } %>
+    <% if (canWrite) { %><td class="num"><button type="button" class="btn small secondary" data-edit-open="<%= it.id %>" data-edit-container="<%= it.name %>">Edit →</button></td><% } %>
   </tr>
   <% }) %>
   <% if (!rows.length) { %><tr><td colspan="<%= canWrite ? 7 : 6 %>" class="notice">None.</td></tr><% } %>
