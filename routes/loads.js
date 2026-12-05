@@ -497,6 +497,23 @@ function weekBriefing(rows, evidence, returnClaims, todayISO) {
   return { counts, total: Math.round(total * 100) / 100, pending, confirmed, stuck, attentionCount };
 }
 
+// New / Add page (Dec 5, 2026): load CREATION lives on its own page,
+// apart from the Record list — the sidebar splits Loads into
+// 'New / Add' and 'Record', and the entry form opens only here.
+router.get('/new', requireLogin, async (req, res) => {
+  try {
+    const drivers = await query('SELECT * FROM drivers ORDER BY name');
+    res.render('loads-new', {
+      drivers: drivers.rows, trucks: await truckList(),
+      isAdmin: isAdmin(req), scopedDriverId: scopedDriverId(req),
+      ocr: null, ocrNotice: null, notice: req.query.notice || null,
+    });
+  } catch (e) {
+    console.error('loads/new GET failed:', e);
+    return res.status(500).send('New load failed to load. Please try again.');
+  }
+});
+
 router.get('/', requireLogin, async (req, res) => {
   try {
     const scope = scopedDriverId(req);
@@ -608,7 +625,7 @@ router.get('/', requireLogin, async (req, res) => {
 // leg, load container + delivery CITY for the load leg. A gate ticket /
 // POD photo keeps the original ticket parser.
 router.post('/ocr', requireLogin, upload.single('ticket'), async (req, res) => {
-  if (!req.file) return res.redirect('/loads');
+  if (!req.file) return res.redirect('/loads/new');
   const photoPath = '/uploads/tickets/' + req.file.filename;
   const { text, ok } = await ocrImage(req.file.path);
   const disp = ok ? parseDispatchText(text) : { is_dispatch: false };
@@ -653,15 +670,11 @@ router.post('/ocr', requireLogin, upload.single('ticket'), async (req, res) => {
   if (matchIds.length) Object.assign(evidence, await evidenceSummary(matchIds));
   decorateRows(r.rows);
   const ppData = await prepullData(req);
-  res.render('loads', {
-    loads: r.rows, drivers: drivers.rows, trucks: await truckList(), evidence, emptyMatch,
-    myPrepulls: ppData.myPrepulls, pendingPrepulls: ppData.pendingPrepulls,
-    filters: { from: '', to: '', driver_id: '', status: '' },
+  res.render('loads-new', {
+    drivers: drivers.rows, trucks: await truckList(),
     isAdmin: isAdmin(req), scopedDriverId: scopedDriverId(req),
     ocr: { ...extracted, ticket_photo: photoPath },
     ocrNotice: notice, notice: null,
-    day: null, prevDay: null, nextDay: null,
-    mode: 'classic', weekISO: '', weekEndISO: '', prevWeek: '', nextWeek: '', briefing: null,
   });
 });
 
@@ -725,7 +738,7 @@ router.post('/', requireLogin, async (req, res) => {
   // purpose (Eric, 2026-11-28 — the fuel form's Nov 26 fix), so a load
   // must never be filed under a default driver. Send the owner back
   // with the reason showing instead of saving anything.
-  if (!driver_id) return res.redirect('/loads?notice=' + encodeURIComponent('Pick a driver first — the load was not saved.'));
+  if (!driver_id) return res.redirect('/loads/new?notice=' + encodeURIComponent('Pick a driver first — the load was not saved.'));
   // Correction policy: drivers cannot add entries into a closed week.
   if (scope && await weekClosed(driver_id, req.body.load_date)) {
     return res.status(403).send('This week is already settled (closed). Ask the owner to add or correct entries.');
