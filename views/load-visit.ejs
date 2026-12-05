@@ -1,0 +1,63 @@
+<%- include('partials/header', { title: 'Terminal visit' }) %>
+<h1>Terminal visit — return + pickup</h1>
+<p class="notice" style="border-left:4px solid #2e7d32;padding-left:10px">One trip into the terminal, one photo: the empty goes in, the next load comes out. The photo is filed on <b>both</b> loads — as the <b>empty-in ticket</b> on the returned load and the <b>load-out ticket</b> on the picked-up load — and both loads move to their next step.</p>
+<% if (typeof notice !== 'undefined' && notice) { %><div class="alert"><%= notice %></div><% } %>
+<div class="card">
+  <form method="POST" action="/loads/visit" enctype="multipart/form-data">
+    <div class="groupbox">
+      <div class="gb-title">1 — Empty return <span class="notice">· the delivered load whose empty goes into the terminal on this visit</span></div>
+      <div><label>Delivered load being returned</label>
+      <select name="return_load_id">
+        <option value="">— No return this visit —</option>
+        <% returns.forEach(function(l){ %><option value="<%= l.id %>"><%= fmtDate(l.load_date) %> · <%= l.container_no || '—' %> · <%= l.pickup || '?' %> → <%= l.delivery || '?' %><% if (isAdmin) { %> · <%= l.driver_name %><% } %></option><% }) %>
+      </select></div>
+      <% if (!returns.length) { %><p class="notice">No delivered load is waiting for its empty return right now.</p><% } %>
+    </div>
+    <div class="groupbox">
+      <div class="gb-title">2 — Pickup <span class="notice">· the load that comes out on the same visit</span></div>
+      <div>
+        <label><input type="radio" name="pickup_mode" value="existing" checked> An existing load — already entered, awaiting pickup</label>
+        <select name="pickup_load_id">
+          <option value="">— Pick the load —</option>
+          <% pickups.forEach(function(l){ %><option value="<%= l.id %>"><%= fmtDate(l.load_date) %> · <%= l.container_no || '—' %> · <%= l.pickup || '?' %> → <%= l.delivery || '?' %><% if (isAdmin) { %> · <%= l.driver_name %><% } %></option><% }) %>
+        </select>
+      </div>
+      <div style="margin-top:12px">
+        <label><input type="radio" name="pickup_mode" value="new"> A new load — not entered yet</label>
+        <div class="form-row">
+          <% if (isAdmin) { %>
+          <div><label>Driver</label><select name="new_driver_id">
+            <option value="">-- Select driver --</option>
+            <% drivers.forEach(function(d){ %><option value="<%= d.id %>"><%= d.name %> (#<%= d.truck_number || '' %>)</option><% }) %>
+          </select></div>
+          <% } %>
+          <div><label>Date</label><input type="date" name="new_load_date" value="<%= today %>"></div>
+          <div><label>Truck</label><select name="new_truck_number">
+            <option value="">— The driver's current truck —</option>
+            <% trucks.forEach(function(t){ %><option value="<%= t %>">#<%= t %></option><% }) %>
+          </select></div>
+        </div>
+        <div class="form-row">
+          <div><label>Container # (required for a new load)</label><input name="new_container_no" placeholder="MSKU3613700"></div>
+          <div><label>Load PIN</label><input name="new_load_pin"></div>
+          <div><label>BOL / Reference</label><input name="new_bol_ref"></div>
+          <div><label>Pickup</label><input name="new_pickup" value="GPA"></div>
+          <div><label>Delivery (city)</label><input name="new_delivery"></div>
+        </div>
+        <p class="notice">Amounts stay blank on a new load — the lane chart prefills its suggestion, and this visit's load-out ticket sets the ticket amounts, exactly like the Add form.</p>
+      </div>
+      <div style="margin-top:12px">
+        <label><input type="radio" name="pickup_mode" value="none"> No pickup this visit — return only</label>
+      </div>
+    </div>
+    <div class="groupbox">
+      <div class="gb-title">3 — Terminal ticket photo <span class="notice">· one photo for the whole visit</span></div>
+      <div><label>Photo</label><input type="file" name="photo" accept="image/*" required></div>
+    </div>
+    <div style="margin-top:12px">
+      <button class="btn" type="submit">Record visit</button>
+      <a class="btn secondary" href="/loads">Cancel</a>
+    </div>
+  </form>
+</div>
+<%- include('partials/footer') %>
