@@ -31,6 +31,33 @@
   </form>
 </div>
 
+<div class="card">
+  <h2>This week's entries — <%= weekISO %> ~ <%= weekEndISO %></h2>
+  <% if (weekRows.length) { %>
+  <div class="table-wrap"><table>
+    <tr><th>Date</th><th>Driver</th><th>Truck</th><th class="num">Gallons</th><th class="num">TCS $/gal</th><th class="num">Cost</th></tr>
+    <% weekRows.forEach(function(f){ %>
+    <tr>
+      <td><%= fmtDate(f.fuel_date) %></td>
+      <td><%= f.driver_name %></td>
+      <td>#<%= f.truck_number || f.driver_truck || '' %></td>
+      <td class="num"><%= f.gallons %></td>
+      <td class="num"><%= f.tcs_price %></td>
+      <td class="num"><%= money(f.cost) %></td>
+    </tr>
+    <% }) %>
+    <tr>
+      <td colspan="3"><b>Week total</b></td>
+      <td class="num"><b><%= weekGallons.toFixed(2) %></b></td>
+      <td></td>
+      <td class="num"><b><%= money(weekCost) %></b></td>
+    </tr>
+  </table></div>
+  <% } else { %>
+  <p class="notice">No fuel recorded this week yet — saved entries appear here.</p>
+  <% } %>
+</div>
+
 <script>
 (function(){
   var ds = document.getElementById('fuel-driver'), ts = document.getElementById('fuel-truck');
