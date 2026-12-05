@@ -128,7 +128,7 @@ router.get('/', requireLogin, async (req, res) => {
       drivers, trucks,
       isAdmin: isAdmin(req), scopedDriverId: scope,
       filters: { from: '', to: '', driver_id: '', truck: '' },
-      mode: 'dashboard', fuel: [], weekRows: [],
+      mode: 'dashboard', fuel: [], weekRows: [], weekDetail: [], allRows: [],
       weekISO: '', weekEndISO: '', prevWeek: '', nextWeek: '',
       viewMode: 'driver', donut: null, cards: null, breakdown: [], weekHistory: [],
     };
@@ -258,11 +258,33 @@ router.get('/', requireLogin, async (req, res) => {
       if (b) { b.gallons += num(row.gallons); b.cost += num(row.cost); }
     }
     const weekHistory = [...buckets.values()].map(w => ({ ...w, gallons: r2(w.gallons), cost: r2(w.cost) }));
+    // Per-week detail for the By-week panes (Dec 5, 2026): full rows
+    // for the same 8 weeks, so a week's View opens beside the
+    // dashboard instead of navigating away. Same scoping as histRows.
+    const detailRows = (await query(
+      `SELECT f.*, d.name AS driver_name, d.truck_number AS driver_truck FROM fuel f
+       JOIN drivers d ON d.id = f.driver_id
+       WHERE ${histConditions.join(' AND ')}
+       ORDER BY f.fuel_date DESC, f.id DESC`,
+      histParams
+    )).rows;
+    const weekDetail = [...buckets.keys()].map((wk) => {
+      const rows = detailRows.filter((row) => {
+        const d = row.fuel_date instanceof Date ? row.fuel_date : new Date(String(row.fuel_date).slice(0, 10) + 'T00:00:00');
+        return toISODate(weekStart(d)) === wk;
+      });
+      const byD = new Map();
+      for (const row of rows) {
+        if (!byD.has(row.driver_name)) byD.set(row.driver_name, { name: row.driver_name, gallons: 0, cost: 0 });
+        const g = byD.get(row.driver_name); g.gallons += num(row.gallons); g.cost += num(row.cost);
+      }
+      return { weekISO: wk, rows, byDriver: [...byD.values()].map(g => ({ ...g, gallons: r2(g.gallons), cost: r2(g.cost) })).sort((a, b) => b.cost - a.cost) };
+    });
     return res.render('fuel', {
       ...base, mode: 'dashboard',
       weekISO: wsISO, weekEndISO: weISO,
       prevWeek: toISODate(addDays(wsDate, -7)), nextWeek: toISODate(addDays(wsDate, 7)),
-      viewMode, cards, breakdown, weekRows, weekHistory,
+      viewMode, cards, breakdown, weekRows, weekHistory, weekDetail, allRows: detailRows,
       donut: donutForBreakdown(breakdown, totalCost),
     });
   } catch (e) {
