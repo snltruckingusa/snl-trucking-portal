@@ -138,7 +138,7 @@
       <td class="num"><%= f.tcs_price %></td>
       <td class="num"><%= money(f.cost) %></td>
       <td>
-        <a class="btn small" href="/fuel/<%= f.id %>/edit">Edit</a>
+        <button type="button" class="btn small" data-edit-open="<%= f.id %>" data-edit-container="<%= fmtDate(f.fuel_date) %> · <%= f.driver_name %>">Edit</button>
         <form class="inline" method="POST" action="/fuel/<%= f.id %>/delete" onsubmit="return confirm('Delete this record?')"><button class="btn small danger" type="submit">Delete</button></form>
       </td>
     </tr>
@@ -188,7 +188,7 @@
       <td class="num"><%= f.tcs_price %></td>
       <td class="num"><%= money(f.cost) %></td>
       <td>
-        <a class="btn small" href="/fuel/<%= f.id %>/edit">Edit</a>
+        <button type="button" class="btn small" data-edit-open="<%= f.id %>" data-edit-container="<%= fmtDate(f.fuel_date) %> · <%= f.driver_name %>">Edit</button>
         <form class="inline" method="POST" action="/fuel/<%= f.id %>/delete" onsubmit="return confirm('Delete this record?')"><button class="btn small danger" type="submit">Delete</button></form>
       </td>
     </tr>
@@ -198,4 +198,75 @@
 </div>
 <% } %>
 
+
+  <style>
+    /* Edit panel — same docked panel as Loads (Dec 5, 2026): the fuel
+       edit form opens BESIDE the list and the page makes room; it
+       never navigates away and never covers the table. */
+    .edit-panel { position: fixed; top: var(--topbar-h, 94px); right: max(0px, calc((100vw - 1680px) / 2)); width: 400px; max-width: 92vw; height: calc(100vh - var(--topbar-h, 94px)); overflow-y: auto; background: #fff; border-left: 1.5px solid #b9c8d8; box-shadow: -6px 0 24px rgba(15,42,74,.18); z-index: 80; padding: 14px 16px 20px; box-sizing: border-box; }
+    .edit-panel[hidden] { display: none; }
+    body.panel-open .shell { max-width: 1680px; padding-right: 400px; box-sizing: border-box; }
+    .shell { transition: max-width .25s ease, padding-right .25s ease; }
+    .edit-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; margin-bottom: 10px; }
+    .edit-panel-title { font-size: 16px; font-weight: 700; }
+    .edit-panel-close { font-size: 15px; line-height: 1; }
+    .edit-panel-body[hidden] { display: none; }
+    @media print { .edit-panel { display: none !important; } }
+  </style>
+
+  <div class="edit-panel" id="edit-panel" hidden>
+    <div class="edit-panel-head">
+      <span class="edit-panel-title" id="edit-panel-title">Edit fuel</span>
+      <button type="button" class="btn small secondary edit-panel-close" id="edit-panel-close" aria-label="Close edit panel">&times;</button>
+    </div>
+    <% var panelRows = (mode === 'list' ? fuel : weekRows); panelRows.forEach(function(f){ %>
+    <div class="edit-panel-body" data-edit-panel="<%= f.id %>" hidden>
+      <form method="POST" action="/fuel/<%= f.id %>/edit" style="text-align:left">
+        <input type="hidden" name="next" value="/fuel?week=<%= weekISO %>">
+        <div><label>Date</label><input type="date" name="fuel_date" required value="<%= fmtDate(f.fuel_date) %>"></div>
+        <div><label>Driver</label>
+          <% if (scopedDriverId) { %><input type="hidden" name="driver_id" value="<%= scopedDriverId %>"><% } %>
+          <select name="driver_id" <%= scopedDriverId ? 'disabled' : '' %>>
+            <% drivers.forEach(function(d){ %><option value="<%= d.id %>" <%= d.id === f.driver_id ? 'selected' : '' %>><%= d.name %></option><% }) %>
+          </select>
+        </div>
+        <div><label>Truck</label><select name="truck_number">
+          <% var ft = String(f.truck_number || f.driver_truck || '').replace(/^#/, ''); trucks.forEach(function(t){ %><option value="<%= t %>" <%= t === ft ? 'selected' : '' %>>#<%= t %></option><% }) %>
+        </select></div>
+        <div><label>Total $ (what was actually paid)</label><input name="cost" type="number" step="0.01" required value="<%= f.cost %>"></div>
+        <div><label>Gallons</label><input name="gallons" type="number" step="0.01" required value="<%= f.gallons %>"></div>
+        <div><label>TCS $/gal (auto)</label><input value="<%= f.tcs_price %>" readonly></div>
+        <p class="notice">TCS $/gal is recalculated from Total $ ÷ Gallons when you save.</p>
+        <div style="margin-top:8px"><button class="btn small" type="submit">Save changes</button></div>
+      </form>
+    </div>
+    <% }) %>
+  </div>
+  <script>
+  (function(){
+    var panel = document.getElementById('edit-panel');
+    if (!panel) return;
+    var title = document.getElementById('edit-panel-title');
+    var bodies = panel.querySelectorAll('[data-edit-panel]');
+    function show(id, label) {
+      for (var i = 0; i < bodies.length; i++) {
+        bodies[i].hidden = String(bodies[i].getAttribute('data-edit-panel')) !== String(id);
+      }
+      if (title) title.textContent = label ? ('Edit — ' + label) : 'Edit fuel';
+      panel.hidden = false;
+      document.body.classList.add('panel-open');
+      panel.scrollTop = 0;
+    }
+    function hide() { panel.hidden = true; document.body.classList.remove('panel-open'); }
+    var closeBtn = document.getElementById('edit-panel-close');
+    if (closeBtn) closeBtn.addEventListener('click', hide);
+    document.addEventListener('keydown', function(e){ if (e.key === 'Escape') hide(); });
+    var btns = document.querySelectorAll('[data-edit-open]');
+    for (var j = 0; j < btns.length; j++) {
+      btns[j].addEventListener('click', function(){
+        show(this.getAttribute('data-edit-open'), this.getAttribute('data-edit-container'));
+      });
+    }
+  })();
+  </script>
 <%- include('partials/footer') %>
