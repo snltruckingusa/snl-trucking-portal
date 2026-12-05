@@ -76,6 +76,21 @@ function donutForBreakdown(breakdown, total) {
   return { total, slices };
 }
 
+// Add page (Dec 5, 2026): fuel ENTRY lives on its own page, apart
+// from the Fuel record/summary page — same split as Loads.
+router.get('/new', requireLogin, async (req, res) => {
+  try {
+    const drivers = (await query('SELECT * FROM drivers ORDER BY name')).rows;
+    res.render('fuel-new', {
+      drivers, trucks: await truckList(),
+      isAdmin: isAdmin(req), scopedDriverId: scopedDriverId(req),
+    });
+  } catch (e) {
+    console.error('fuel/new GET failed:', e);
+    return res.status(500).send('Add fuel failed to load. Please try again.');
+  }
+});
+
 router.get('/', requireLogin, async (req, res) => {
   try {
     const scope = scopedDriverId(req);
@@ -87,7 +102,7 @@ router.get('/', requireLogin, async (req, res) => {
       filters: { from: '', to: '', driver_id: '', truck: '' },
       mode: 'dashboard', fuel: [], weekRows: [],
       weekISO: '', weekEndISO: '', prevWeek: '', nextWeek: '',
-      viewMode: 'driver', donut: null, cards: null, breakdown: [],
+      viewMode: 'driver', donut: null, cards: null, breakdown: [], weekHistory: [],
     };
 
     // ---- Detail mode: the original flat list -------------------------
@@ -192,11 +207,34 @@ router.get('/', requireLogin, async (req, res) => {
        ORDER BY f.fuel_date DESC, f.id DESC`,
       params
     )).rows;
+    // Week-by-week totals for the 8 weeks ending at the viewed week
+    // (Eric, Dec 5, 2026: the Fuel home shows usage by week). Same
+    // driver scoping as the rest of the dashboard.
+    const histStart = toISODate(addDays(wsDate, -49));
+    const histConditions = ['f.fuel_date >= $1', 'f.fuel_date <= $2'];
+    const histParams = [histStart, weISO];
+    if (scope) { histParams.push(scope); histConditions.push(`f.driver_id = $${histParams.length}`); }
+    const histRows = (await query(
+      `SELECT f.fuel_date, f.gallons, f.cost FROM fuel f
+        WHERE ${histConditions.join(' AND ')}`,
+      histParams
+    )).rows;
+    const buckets = new Map();
+    for (let i = 0; i < 8; i++) {
+      const wk = toISODate(addDays(wsDate, -7 * i));
+      buckets.set(wk, { weekISO: wk, weekEndISO: toISODate(weekEnd(new Date(wk + 'T00:00:00'))), gallons: 0, cost: 0 });
+    }
+    for (const row of histRows) {
+      const d = row.fuel_date instanceof Date ? row.fuel_date : new Date(String(row.fuel_date).slice(0, 10) + 'T00:00:00');
+      const b = buckets.get(toISODate(weekStart(d)));
+      if (b) { b.gallons += num(row.gallons); b.cost += num(row.cost); }
+    }
+    const weekHistory = [...buckets.values()].map(w => ({ ...w, gallons: r2(w.gallons), cost: r2(w.cost) }));
     return res.render('fuel', {
       ...base, mode: 'dashboard',
       weekISO: wsISO, weekEndISO: weISO,
       prevWeek: toISODate(addDays(wsDate, -7)), nextWeek: toISODate(addDays(wsDate, 7)),
-      viewMode, cards, breakdown, weekRows,
+      viewMode, cards, breakdown, weekRows, weekHistory,
       donut: donutForBreakdown(breakdown, totalCost),
     });
   } catch (e) {
@@ -209,7 +247,7 @@ router.post('/', requireLogin, async (req, res) => {
   try {
     const scope = scopedDriverId(req);
     const driver_id = scope || parseInt(req.body.driver_id, 10);
-    if (!driver_id) return res.redirect('/fuel');
+    if (!driver_id) return res.redirect('/fuel/new');
     const gallons = num(req.body.gallons);
     let tcs_price = num(req.body.tcs_price);
     let cost = Math.round(gallons * tcs_price * 100) / 100;
