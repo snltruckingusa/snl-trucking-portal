@@ -117,7 +117,7 @@
       <td><b><%= w.weekISO %> ~ <%= w.weekEndISO %></b><% if (w.weekISO === weekISO) { %> (viewing)<% } %></td>
       <td class="num"><%= w.gallons.toFixed(2) %></td>
       <td class="num"><%= money(w.cost) %></td>
-      <td class="num"><a href="/fuel?week=<%= w.weekISO %>&view=<%= viewMode %>">View →</a></td>
+      <td class="num"><button type="button" class="btn small secondary" data-week-open="<%= w.weekISO %>" data-week-label="<%= w.weekISO %> ~ <%= w.weekEndISO %>">View →</button></td>
     </tr>
     <% }) %>
   </table></div>
@@ -219,7 +219,7 @@
       <span class="edit-panel-title" id="edit-panel-title">Edit fuel</span>
       <button type="button" class="btn small secondary edit-panel-close" id="edit-panel-close" aria-label="Close edit panel">&times;</button>
     </div>
-    <% var panelRows = (mode === 'list' ? fuel : weekRows); panelRows.forEach(function(f){ %>
+    <% var panelRows = (mode === 'dashboard' && typeof allRows !== 'undefined' && allRows) ? allRows : (mode === 'list' ? fuel : weekRows); panelRows.forEach(function(f){ %>
     <div class="edit-panel-body" data-edit-panel="<%= f.id %>" hidden>
       <form method="POST" action="/fuel/<%= f.id %>/edit" style="text-align:left">
         <input type="hidden" name="next" value="/fuel?week=<%= weekISO %>">
@@ -242,68 +242,7 @@
     </div>
     <% }) %>
   </div>
-  <script>
-  (function(){
-    var panel = document.getElementById('edit-panel');
-    if (!panel) return;
-    var title = document.getElementById('edit-panel-title');
-    var bodies = panel.querySelectorAll('[data-edit-panel]');
-    function show(id, label) {
-      for (var i = 0; i < bodies.length; i++) {
-        bodies[i].hidden = String(bodies[i].getAttribute('data-edit-panel')) !== String(id);
-      }
-      if (title) title.textContent = label ? ('Edit — ' + label) : 'Edit fuel';
-      panel.hidden = false;
-      document.body.classList.add('panel-open');
-      panel.scrollTop = 0;
-    }
-    function hide() { panel.hidden = true; document.body.classList.remove('panel-open'); }
-    var closeBtn = document.getElementById('edit-panel-close');
-    if (closeBtn) closeBtn.addEventListener('click', hide);
-    document.addEventListener('keydown', function(e){ if (e.key === 'Escape') hide(); });
-    var btns = document.querySelectorAll('[data-edit-open]');
-    for (var j = 0; j < btns.length; j++) {
-      btns[j].addEventListener('click', function(){
-        show(this.getAttribute('data-edit-open'), this.getAttribute('data-edit-container'));
-      });
-    }
-    // Driver/truck pane (Dec 5, 2026): the breakdown's View opens the
-    // group's entries BESIDE the dashboard — summary, list and edit
-    // form share one screen; nothing navigates away.
-    var pane = document.getElementById('driver-pane');
-    if (pane) {
-      var paneTitle = document.getElementById('driver-pane-title');
-      var paneBodies = pane.querySelectorAll('[data-view-panel]');
-      function showPane(key, label) {
-        for (var i = 0; i < paneBodies.length; i++) {
-          paneBodies[i].hidden = String(paneBodies[i].getAttribute('data-view-panel')) !== String(key);
-        }
-        if (paneTitle) paneTitle.textContent = label || 'Entries';
-        pane.hidden = false;
-        document.body.classList.add('pane-open');
-        pane.scrollTop = 0;
-      }
-      function hidePane() {
-        pane.hidden = true;
-        document.body.classList.remove('pane-open');
-        hide();
-      }
-      var paneClose = document.getElementById('driver-pane-close');
-      if (paneClose) paneClose.addEventListener('click', hidePane);
-      document.addEventListener('keydown', function(e){
-        if (e.key !== 'Escape') return;
-        if (!panel.hidden) hide();
-        else if (!pane.hidden) hidePane();
-      });
-      var vbtns = document.querySelectorAll('[data-view-open]');
-      for (var k = 0; k < vbtns.length; k++) {
-        vbtns[k].addEventListener('click', function(){
-          showPane(this.getAttribute('data-view-open'), this.getAttribute('data-view-label'));
-        });
-      }
-    }
-  })();
-  </script>
+
 
   <style>
     /* Driver/truck pane (Dec 5, 2026): pane 1 of the one-screen flow.
@@ -347,4 +286,110 @@
     </div>
     <% }) %>
   </div>
+
+  <div class="driver-pane" id="week-pane" hidden>
+    <div class="driver-pane-head">
+      <span class="driver-pane-title" id="week-pane-title">Week</span>
+      <button type="button" class="btn small secondary edit-panel-close" id="week-pane-close" aria-label="Close week pane">&times;</button>
+    </div>
+    <% (typeof weekDetail !== 'undefined' ? weekDetail : []).forEach(function (wd) { %>
+    <div class="driver-pane-body" data-week-panel="<%= wd.weekISO %>" hidden>
+      <% if (wd.byDriver.length) { %>
+      <div class="table-wrap"><table>
+        <tr><th>Driver</th><th class="num">Gallons</th><th class="num">Cost</th></tr>
+        <% wd.byDriver.forEach(function (g) { %>
+        <tr><td><b><%= g.name %></b></td><td class="num"><%= g.gallons.toFixed(2) %></td><td class="num"><%= money(g.cost) %></td></tr>
+        <% }) %>
+      </table></div>
+      <div class="table-wrap" style="margin-top:10px"><table>
+        <tr><th>Date</th><th>Driver</th><th>Truck</th><th class="num">Gallons</th><th class="num">TCS $/gal</th><th class="num">Cost</th><th></th></tr>
+        <% wd.rows.forEach(function (f) { %>
+        <tr>
+          <td><%= fmtDate(f.fuel_date) %></td>
+          <td><%= f.driver_name %></td>
+          <td>#<%= f.truck_number || f.driver_truck || '' %></td>
+          <td class="num"><%= f.gallons %></td>
+          <td class="num"><%= f.tcs_price %></td>
+          <td class="num"><%= money(f.cost) %></td>
+          <td>
+            <button type="button" class="btn small" data-edit-open="<%= f.id %>" data-edit-container="<%= fmtDate(f.fuel_date) %> · <%= f.driver_name %>">Edit</button>
+            <form class="inline" method="POST" action="/fuel/<%= f.id %>/delete" onsubmit="return confirm('Delete this record?')"><button class="btn small danger" type="submit">Delete</button></form>
+          </td>
+        </tr>
+        <% }) %>
+      </table></div>
+      <% } else { %>
+      <p class="notice">No fuel recorded this week.</p>
+      <% } %>
+    </div>
+    <% }) %>
+  </div>
+  <script>
+  (function(){
+    // One-screen panes (Dec 5, 2026). This script sits AFTER all pane
+    // markup on purpose: an earlier build ran it before the driver
+    // pane existed, so the View buttons never got their handlers.
+    var panel = document.getElementById('edit-panel');
+    if (!panel) return;
+    var title = document.getElementById('edit-panel-title');
+    var bodies = panel.querySelectorAll('[data-edit-panel]');
+    function show(id, label) {
+      for (var i = 0; i < bodies.length; i++) {
+        bodies[i].hidden = String(bodies[i].getAttribute('data-edit-panel')) !== String(id);
+      }
+      if (title) title.textContent = label ? ('Edit \u2014 ' + label) : 'Edit fuel';
+      panel.hidden = false;
+      document.body.classList.add('panel-open');
+      panel.scrollTop = 0;
+    }
+    function hide() { panel.hidden = true; document.body.classList.remove('panel-open'); }
+    var closeBtn = document.getElementById('edit-panel-close');
+    if (closeBtn) closeBtn.addEventListener('click', hide);
+    var btns = document.querySelectorAll('[data-edit-open]');
+    for (var j = 0; j < btns.length; j++) {
+      btns[j].addEventListener('click', function(){
+        show(this.getAttribute('data-edit-open'), this.getAttribute('data-edit-container'));
+      });
+    }
+    // Pane 1 (list panes): the driver pane and the week pane share
+    // the same slot — opening one closes the other.
+    var paneDefs = [
+      { el: document.getElementById('driver-pane'), title: document.getElementById('driver-pane-title'), attr: 'data-view-panel', btn: 'data-view-open', label: 'data-view-label' },
+      { el: document.getElementById('week-pane'), title: document.getElementById('week-pane-title'), attr: 'data-week-panel', btn: 'data-week-open', label: 'data-week-label' }
+    ];
+    function anyPaneOpen() { return paneDefs.some(function (d) { return d.el && !d.el.hidden; }); }
+    function hidePanes() {
+      paneDefs.forEach(function (d) { if (d.el) d.el.hidden = true; });
+      document.body.classList.remove('pane-open');
+      hide();
+    }
+    paneDefs.forEach(function (d) {
+      if (!d.el) return;
+      var paneBodies = d.el.querySelectorAll('[' + d.attr + ']');
+      function showPane(key, label) {
+        paneDefs.forEach(function (o) { if (o.el && o !== d) o.el.hidden = true; });
+        for (var i = 0; i < paneBodies.length; i++) {
+          paneBodies[i].hidden = String(paneBodies[i].getAttribute(d.attr)) !== String(key);
+        }
+        if (d.title) d.title.textContent = label || 'Entries';
+        d.el.hidden = false;
+        document.body.classList.add('pane-open');
+        d.el.scrollTop = 0;
+      }
+      var closeEl = d.el.querySelector('.edit-panel-close');
+      if (closeEl) closeEl.addEventListener('click', hidePanes);
+      var pbtns = document.querySelectorAll('[' + d.btn + ']');
+      for (var k = 0; k < pbtns.length; k++) {
+        pbtns[k].addEventListener('click', function(){
+          showPane(this.getAttribute(d.btn), this.getAttribute(d.label));
+        });
+      }
+    });
+    document.addEventListener('keydown', function(e){
+      if (e.key !== 'Escape') return;
+      if (!panel.hidden) hide();
+      else if (anyPaneOpen()) hidePanes();
+    });
+  })();
+  </script>
 <%- include('partials/footer') %>
