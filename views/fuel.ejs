@@ -93,11 +93,11 @@
     <tr><th><%= viewMode === 'truck' ? 'Truck' : 'Driver' %></th><th class="num">Gallons</th><th class="num">Cost</th><th class="num">Share</th><th></th></tr>
     <% breakdown.forEach(function (b) { %>
     <tr>
-      <td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:<%= b.color %>;margin-right:6px"></span><a href="<%= b.href %>"><b><%= b.label %></b></a></td>
+      <td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:<%= b.color %>;margin-right:6px"></span><b><%= b.label %></b></td>
       <td class="num"><%= b.gallons.toFixed(2) %></td>
       <td class="num"><%= money(b.cost) %></td>
       <td class="num"><%= b.share.toFixed(1) %>%</td>
-      <td class="num"><a href="<%= b.href %>">View →</a></td>
+      <td class="num"><button type="button" class="btn small secondary" data-view-open="<%= b.key %>" data-view-label="<%= b.label %>">View →</button></td>
     </tr>
     <% }) %>
     <% if (!breakdown.length) { %><tr><td colspan="5" class="notice">No fuel recorded this week.</td></tr><% } %>
@@ -267,6 +267,84 @@
         show(this.getAttribute('data-edit-open'), this.getAttribute('data-edit-container'));
       });
     }
+    // Driver/truck pane (Dec 5, 2026): the breakdown's View opens the
+    // group's entries BESIDE the dashboard — summary, list and edit
+    // form share one screen; nothing navigates away.
+    var pane = document.getElementById('driver-pane');
+    if (pane) {
+      var paneTitle = document.getElementById('driver-pane-title');
+      var paneBodies = pane.querySelectorAll('[data-view-panel]');
+      function showPane(key, label) {
+        for (var i = 0; i < paneBodies.length; i++) {
+          paneBodies[i].hidden = String(paneBodies[i].getAttribute('data-view-panel')) !== String(key);
+        }
+        if (paneTitle) paneTitle.textContent = label || 'Entries';
+        pane.hidden = false;
+        document.body.classList.add('pane-open');
+        pane.scrollTop = 0;
+      }
+      function hidePane() {
+        pane.hidden = true;
+        document.body.classList.remove('pane-open');
+        hide();
+      }
+      var paneClose = document.getElementById('driver-pane-close');
+      if (paneClose) paneClose.addEventListener('click', hidePane);
+      document.addEventListener('keydown', function(e){
+        if (e.key !== 'Escape') return;
+        if (!panel.hidden) hide();
+        else if (!pane.hidden) hidePane();
+      });
+      var vbtns = document.querySelectorAll('[data-view-open]');
+      for (var k = 0; k < vbtns.length; k++) {
+        vbtns[k].addEventListener('click', function(){
+          showPane(this.getAttribute('data-view-open'), this.getAttribute('data-view-label'));
+        });
+      }
+    }
   })();
   </script>
+
+  <style>
+    /* Driver/truck pane (Dec 5, 2026): pane 1 of the one-screen flow.
+       Opens beside the dashboard (540px); the edit panel then docks
+       beside IT (pane 2), so summary · list · edit share one screen. */
+    .driver-pane { position: fixed; top: var(--topbar-h, 94px); right: max(0px, calc((100vw - 1820px) / 2)); width: 540px; max-width: 94vw; height: calc(100vh - var(--topbar-h, 94px)); overflow-y: auto; background: #fff; border-left: 1.5px solid #b9c8d8; box-shadow: -6px 0 24px rgba(15,42,74,.18); z-index: 79; padding: 14px 16px 20px; box-sizing: border-box; transition: right .25s ease; }
+    .driver-pane[hidden] { display: none; }
+    body.pane-open .shell { max-width: 1820px; padding-right: 540px; }
+    body.pane-open.panel-open .shell { max-width: 2220px; padding-right: 940px; }
+    body.pane-open .edit-panel { right: max(0px, calc((100vw - 2220px) / 2)); }
+    body.panel-open .driver-pane { right: calc(max(0px, calc((100vw - 2220px) / 2)) + 400px); }
+    .driver-pane-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; margin-bottom: 10px; }
+    .driver-pane-title { font-size: 16px; font-weight: 700; }
+    .driver-pane-body[hidden] { display: none; }
+    @media print { .driver-pane { display: none !important; } }
+  </style>
+  <div class="driver-pane" id="driver-pane" hidden>
+    <div class="driver-pane-head">
+      <span class="driver-pane-title" id="driver-pane-title">Entries</span>
+      <button type="button" class="btn small secondary edit-panel-close" id="driver-pane-close" aria-label="Close list pane">&times;</button>
+    </div>
+    <% breakdown.forEach(function (b) { %>
+    <div class="driver-pane-body" data-view-panel="<%= b.key %>" hidden>
+      <p class="notice"><%= b.gallons.toFixed(2) %> gal · <%= money(b.cost) %> · <%= b.share.toFixed(1) %>% of this week</p>
+      <div class="table-wrap"><table>
+        <tr><th>Date</th><th><%= viewMode === 'truck' ? 'Driver' : 'Truck' %></th><th class="num">Gallons</th><th class="num">TCS $/gal</th><th class="num">Cost</th><th></th></tr>
+        <% weekRows.forEach(function (f) { var fk = viewMode === 'truck' ? ('t:' + String(f.truck_number || f.driver_truck || '').replace(/^#/, '')) : ('d:' + f.driver_id); if (fk !== b.key) return; %>
+        <tr>
+          <td><%= fmtDate(f.fuel_date) %></td>
+          <td><%= viewMode === 'truck' ? f.driver_name : ('#' + (f.truck_number || f.driver_truck || '')) %></td>
+          <td class="num"><%= f.gallons %></td>
+          <td class="num"><%= f.tcs_price %></td>
+          <td class="num"><%= money(f.cost) %></td>
+          <td>
+            <button type="button" class="btn small" data-edit-open="<%= f.id %>" data-edit-container="<%= fmtDate(f.fuel_date) %> · <%= f.driver_name %>">Edit</button>
+            <form class="inline" method="POST" action="/fuel/<%= f.id %>/delete" onsubmit="return confirm('Delete this record?')"><button class="btn small danger" type="submit">Delete</button></form>
+          </td>
+        </tr>
+        <% }) %>
+      </table></div>
+    </div>
+    <% }) %>
+  </div>
 <%- include('partials/footer') %>
