@@ -80,10 +80,38 @@ function donutForBreakdown(breakdown, total) {
 // from the Fuel record/summary page — same split as Loads.
 router.get('/new', requireLogin, async (req, res) => {
   try {
+    const scope = scopedDriverId(req);
     const drivers = (await query('SELECT * FROM drivers ORDER BY name')).rows;
+    // The week's entries so far, listed under the form (Eric, Dec 5,
+    // 2026: entering fuel shows the week's registrations below, so
+    // several entries in a row stay visible). ?week= selects the week
+    // (the save redirect passes the entered date's week, so a
+    // back-dated entry still appears in its own week's list).
+    let wsISO = req.query.week;
+    if (!wsISO || !/^\d{4}-\d{2}-\d{2}$/.test(wsISO) || isNaN(new Date(wsISO + 'T00:00:00'))) {
+      wsISO = toISODate(weekStart(new Date()));
+    } else {
+      wsISO = toISODate(weekStart(new Date(wsISO + 'T00:00:00')));
+    }
+    const wsDate = new Date(wsISO + 'T00:00:00');
+    const weISO = toISODate(weekEnd(wsDate));
+    const conditions = ['f.fuel_date >= $1', 'f.fuel_date <= $2'];
+    const params = [wsISO, weISO];
+    if (scope) { params.push(scope); conditions.push(`f.driver_id = $${params.length}`); }
+    const weekRows = (await query(
+      `SELECT f.*, d.name AS driver_name, d.truck_number AS driver_truck FROM fuel f
+       JOIN drivers d ON d.id = f.driver_id
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY f.fuel_date DESC, f.id DESC`,
+      params
+    )).rows;
+    let weekGallons = 0, weekCost = 0;
+    for (const row of weekRows) { weekGallons += num(row.gallons); weekCost += num(row.cost); }
     res.render('fuel-new', {
       drivers, trucks: await truckList(),
-      isAdmin: isAdmin(req), scopedDriverId: scopedDriverId(req),
+      isAdmin: isAdmin(req), scopedDriverId: scope,
+      weekRows, weekISO: wsISO, weekEndISO: weISO,
+      weekGallons: r2(weekGallons), weekCost: r2(weekCost),
     });
   } catch (e) {
     console.error('fuel/new GET failed:', e);
@@ -262,10 +290,10 @@ router.post('/', requireLogin, async (req, res) => {
       'INSERT INTO fuel (driver_id, fuel_date, gallons, pump_price, tcs_price, cost, truck_number) VALUES ($1,$2,$3,$4,$5,$6,$7)',
       [driver_id, req.body.fuel_date, gallons, num(req.body.pump_price), tcs_price, cost, truck_number || null]
     );
-    res.redirect('/fuel');
+    res.redirect('/fuel/new?week=' + encodeURIComponent(req.body.fuel_date || ''));
   } catch (e) {
     console.error('fuel POST failed:', e);
-    res.redirect('/fuel');
+    res.redirect('/fuel/new');
   }
 });
 
