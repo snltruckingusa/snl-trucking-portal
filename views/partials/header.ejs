@@ -18,7 +18,7 @@
     top = [ ['/', 'Home'], ['/loads', 'Loads'], ['/settlement', 'Settlement'], ['/invoice', 'Invoice'], ['/mytruck', 'Maintenance'], ['/dvir', 'Inspections'], ['/ap', 'A/P'], ['/ar', 'A/R'], ['/cpa', 'CPA'], ['/drivers', 'Drivers'], ['/calendar', 'Calendar'], ['/training', 'Training'], ['/audit', 'Audit'], ['/plan', 'Plan'], ['/more', 'More'] ];
     if (p === '/') { sec = 'home'; subs = [ ['/', 'Dashboard'] ]; }
     else if (p.startsWith('/drivers') || p.startsWith('/documents') || p.startsWith('/users')) { sec = 'drivers'; subs = [ ['/drivers', 'All Drivers'], ['/drivers/overview', 'Driver Overview'], ['/documents', 'Documents Review'], ['/users', 'Logins'] ]; }
-    else if (p.startsWith('/loads') || p.startsWith('/fuel') || p.startsWith('/receipts') || p.startsWith('/settlement/mpg')) { sec = 'loads'; subs = [ ['/loads', 'Loads'], ['/fuel', 'Fuel'], ['/settlement/mpg', 'MPG'], ['/receipts', 'Receipts'] ]; }
+    else if (p.startsWith('/loads') || p.startsWith('/fuel') || p.startsWith('/receipts') || p.startsWith('/settlement/mpg')) { sec = 'loads'; subs = [ ['/loads/new', 'New / Add'], ['/loads', 'Record'], ['/fuel', 'Fuel'], ['/settlement/mpg', 'MPG'], ['/receipts', 'Receipts'] ]; }
     else if (p.startsWith('/calendar')) { sec = 'calendar'; subs = [ ['/calendar', 'Shared Calendar'] ]; }
     else if (p.startsWith('/training')) { sec = 'training'; subs = [ ['/training', 'Training'] ]; }
     else if (p.startsWith('/settlement')) { sec = 'settlement'; subs = [ ['/settlement', 'Weekly Settlement'], ['/settlement/trace', 'Trace'] ]; }
@@ -35,7 +35,7 @@
   } else if (user && user.role === 'driver') {
     top = [ ['/', 'Home'], ['/loads', 'Loads'], ['/settlement', 'Pay'], ['/mytruck', 'My Truck'], ['/documents', 'My File'], ['/calendar', 'Calendar'], ['/training', 'Training'], ['/more', 'More'] ];
     if (p === '/') { sec = 'home'; subs = [ ['/', 'Home'], ['/safety', 'Safety Training'] ]; }
-    else if (p.startsWith('/loads') || p.startsWith('/fuel') || p.startsWith('/settlement/mpg')) { sec = 'loads'; subs = [ ['/loads', 'My Loads'], ['/fuel', 'Fuel'], ['/settlement/mpg', 'MPG'] ]; }
+    else if (p.startsWith('/loads') || p.startsWith('/fuel') || p.startsWith('/settlement/mpg')) { sec = 'loads'; subs = [ ['/loads/new', 'New / Add'], ['/loads', 'My Loads'], ['/fuel', 'Fuel'], ['/settlement/mpg', 'MPG'] ]; }
     else if (p.startsWith('/calendar')) { sec = 'calendar'; subs = [ ['/calendar', 'Shared Calendar'] ]; }
     else if (p.startsWith('/training')) { sec = 'training'; subs = [ ['/training', 'Training'] ]; }
     else if (p.startsWith('/settlement')) { sec = 'pay'; subs = [ ['/settlement', 'Settlement'] ]; }
