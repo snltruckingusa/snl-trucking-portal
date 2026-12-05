@@ -882,3 +882,14 @@ CROSS JOIN (VALUES
   ('annual_inspection',  'Federal Annual Inspection', '49 CFR 396.17 — sticker and report kept on file',         12)
 ) AS i(item_key, item_name, detail, interval_months)
 ON CONFLICT (truck_number, item_key) DO NOTHING;
+
+-- Admin direct confirm (Eric, 2026-12-04): the owner can confirm a
+-- load whose terminal (EIR) tickets are incomplete by recording a
+-- short reason memo on the confirm page. The memo stays on the load
+-- (confirm_memo) and confirmed_without_tickets marks the load
+-- 검증 미완 (verification incomplete) in the loads list. The POD
+-- stays a hard requirement; that is enforced in routes/loads.js,
+-- not here. Append-only, at the end of the file, per the seed()
+-- abort lesson — nothing above this block is touched.
+ALTER TABLE loads ADD COLUMN IF NOT EXISTS confirm_memo TEXT;
+ALTER TABLE loads ADD COLUMN IF NOT EXISTS confirmed_without_tickets BOOLEAN NOT NULL DEFAULT FALSE;
