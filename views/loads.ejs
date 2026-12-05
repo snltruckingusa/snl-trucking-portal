@@ -2,6 +2,7 @@
 <h1>Loads</h1>
 <p class="notice" style="border-left:4px solid #2e7d32;padding-left:10px">A trip closes when the <b>empty-in ticket</b> lands — that is when the money is released and the load can be settled.</p>
 <% if (typeof notice !== 'undefined' && notice) { %><div class="alert"><%= notice %></div><% } %>
+<p><a class="btn secondary" href="/loads/visit">Terminal visit — return an empty + pick up a load, one photo</a> <span class="notice">The visit's gate photo files on both loads at once: empty-in on the returned load, load-out on the picked-up load.</span></p>
 
 <div class="card">
   <h2>Add from dispatch capture or ticket photo (OCR)</h2>
@@ -100,16 +101,16 @@
   <p style="margin-top:10px"><b><%= weekISO %> ~ <%= weekEndISO %></b> · Sun–Sat — the settlement week.</p>
   <% if (briefing) { %>
   <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:12px">
-    <div style="flex:1;min-width:100px;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px"><div class="notice">Scheduled</div><div style="font-size:20px"><b><%= briefing.counts.scheduled %></b></div></div>
-    <div style="flex:1;min-width:100px;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px"><div class="notice">Picked up</div><div style="font-size:20px"><b><%= briefing.counts.picked %></b></div></div>
-    <div style="flex:1;min-width:100px;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px"><div class="notice">Delivered</div><div style="font-size:20px"><b><%= briefing.counts.delivered %></b></div></div>
-    <div style="flex:1;min-width:100px;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px"><div class="notice">Returned</div><div style="font-size:20px"><b><%= briefing.counts.returned %></b></div></div>
+    <div style="flex:1;min-width:100px;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px"><div class="notice"><%= PROGRESS_LABELS.scheduled %></div><div style="font-size:20px"><b><%= briefing.counts.scheduled %></b></div></div>
+    <div style="flex:1;min-width:100px;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px"><div class="notice"><%= PROGRESS_LABELS.picked %></div><div style="font-size:20px"><b><%= briefing.counts.picked %></b></div></div>
+    <div style="flex:1;min-width:100px;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px"><div class="notice"><%= PROGRESS_LABELS.delivered %></div><div style="font-size:20px"><b><%= briefing.counts.delivered %></b></div></div>
+    <div style="flex:1;min-width:100px;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px"><div class="notice"><%= PROGRESS_LABELS.returned %></div><div style="font-size:20px"><b><%= briefing.counts.returned %></b></div></div>
     <div style="flex:1;min-width:100px;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px"><div class="notice">Week total</div><div style="font-size:20px"><b><%= money(briefing.total) %></b></div></div>
     <div style="flex:1;min-width:100px;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px"><div class="notice">Pending / Confirmed</div><div style="font-size:20px"><b><%= briefing.pending %> / <%= briefing.confirmed %></b></div></div>
   </div>
   <% if (briefing.stuck.length) { %>
   <div style="border:1px solid #e3b341;background:#fffaf0;border-radius:10px;padding:10px 12px;margin-top:12px">
-    <h3 style="margin-top:0">Needs attention (<%= briefing.stuck.length %>)</h3>
+    <h3 style="margin-top:0">Needs attention (<%= briefing.attentionCount %>)</h3>
     <table>
       <tr><th>Date</th><th>Driver</th><th>Container</th><th class="num">Amount</th><th>What is stuck</th><th></th></tr>
       <% briefing.stuck.forEach(function(s){ var sl = s.load; %>
@@ -118,7 +119,7 @@
         <td><%= sl.driver_name %></td>
         <td><%= sl.container_no || '—' %></td>
         <td class="num"><%= money(loadTotal(sl)) %></td>
-        <td><% s.reasons.forEach(function(r){ %><span class="badge flag"><%= r %></span> <% }) %></td>
+        <td><% s.reasons.forEach(function(r){ %><span class="badge flag"><%= r %></span> <% }) %><% if (s.returnNote) { %><span class="badge <%= s.returnNote.escalated ? 'flag' : 'progress' %>"><%= s.returnNote.text %></span><% } %></td>
         <td><a class="btn small secondary" href="/loads?from=<%= fmtDate(sl.load_date) %>&to=<%= fmtDate(sl.load_date) %>&driver_id=<%= sl.driver_id %>">Open →</a></td>
       </tr>
       <% }) %>
