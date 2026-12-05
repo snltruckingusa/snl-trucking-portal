@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><%= typeof title !== 'undefined' ? title + ' — ' : '' %>S&L ERP</title>
 <link rel="stylesheet" href="/style.css">
+<style>
+  /* Add/Record pairs sit one step in, marked with a * — set apart
+     from the section's main items (Eric, Dec 5, 2026). */
+  .sidebar a.pair { margin-left: 12px; font-size: 14px; }
+  .sidebar a.pair .pair-mark { color: #e06a12; font-weight: 700; margin-right: 3px; }
+</style>
 </head>
 <body class="<%= user && user.role !== 'admin' ? 'has-tabbar' : '' %>">
 <%
@@ -18,7 +24,7 @@
     top = [ ['/', 'Home'], ['/loads', 'Loads'], ['/settlement', 'Settlement'], ['/invoice', 'Invoice'], ['/mytruck', 'Maintenance'], ['/dvir', 'Inspections'], ['/ap', 'A/P'], ['/ar', 'A/R'], ['/cpa', 'CPA'], ['/drivers', 'Drivers'], ['/calendar', 'Calendar'], ['/training', 'Training'], ['/audit', 'Audit'], ['/plan', 'Plan'], ['/more', 'More'] ];
     if (p === '/') { sec = 'home'; subs = [ ['/', 'Dashboard'] ]; }
     else if (p.startsWith('/drivers') || p.startsWith('/documents') || p.startsWith('/users')) { sec = 'drivers'; subs = [ ['/drivers', 'All Drivers'], ['/drivers/overview', 'Driver Overview'], ['/documents', 'Documents Review'], ['/users', 'Logins'] ]; }
-    else if (p.startsWith('/loads') || p.startsWith('/fuel') || p.startsWith('/receipts') || p.startsWith('/settlement/mpg')) { sec = 'loads'; subs = [ ['/loads/new', 'New / Add'], ['/loads', 'Record'], ['/fuel/new', 'Fuel — Add'], ['/fuel', 'Fuel'], ['/settlement/mpg', 'MPG'], ['/receipts', 'Receipts'] ]; }
+    else if (p.startsWith('/loads') || p.startsWith('/fuel') || p.startsWith('/receipts') || p.startsWith('/settlement/mpg')) { sec = 'loads'; subs = [ ['/loads/new', 'New / Add', 'pair'], ['/loads', 'Record', 'pair'], ['/fuel/new', 'Fuel — Add', 'pair'], ['/fuel', 'Fuel', 'pair'], ['/settlement/mpg', 'MPG'], ['/receipts', 'Receipts'] ]; }
     else if (p.startsWith('/calendar')) { sec = 'calendar'; subs = [ ['/calendar', 'Shared Calendar'] ]; }
     else if (p.startsWith('/training')) { sec = 'training'; subs = [ ['/training', 'Training'] ]; }
     else if (p.startsWith('/settlement')) { sec = 'settlement'; subs = [ ['/settlement', 'Weekly Settlement'], ['/settlement/trace', 'Trace'] ]; }
@@ -35,7 +41,7 @@
   } else if (user && user.role === 'driver') {
     top = [ ['/', 'Home'], ['/loads', 'Loads'], ['/settlement', 'Pay'], ['/mytruck', 'My Truck'], ['/documents', 'My File'], ['/calendar', 'Calendar'], ['/training', 'Training'], ['/more', 'More'] ];
     if (p === '/') { sec = 'home'; subs = [ ['/', 'Home'], ['/safety', 'Safety Training'] ]; }
-    else if (p.startsWith('/loads') || p.startsWith('/fuel') || p.startsWith('/settlement/mpg')) { sec = 'loads'; subs = [ ['/loads/new', 'New / Add'], ['/loads', 'My Loads'], ['/fuel/new', 'Fuel — Add'], ['/fuel', 'Fuel'], ['/settlement/mpg', 'MPG'] ]; }
+    else if (p.startsWith('/loads') || p.startsWith('/fuel') || p.startsWith('/settlement/mpg')) { sec = 'loads'; subs = [ ['/loads/new', 'New / Add', 'pair'], ['/loads', 'My Loads', 'pair'], ['/fuel/new', 'Fuel — Add', 'pair'], ['/fuel', 'Fuel', 'pair'], ['/settlement/mpg', 'MPG'] ]; }
     else if (p.startsWith('/calendar')) { sec = 'calendar'; subs = [ ['/calendar', 'Shared Calendar'] ]; }
     else if (p.startsWith('/training')) { sec = 'training'; subs = [ ['/training', 'Training'] ]; }
     else if (p.startsWith('/settlement')) { sec = 'pay'; subs = [ ['/settlement', 'Settlement'] ]; }
@@ -119,7 +125,7 @@
 <div class="shell">
   <aside class="sidebar" onclick="document.body.classList.remove('drawer-open')">
     <div class="side-title"><%= (top.filter(function (t) { return topHref[sec] === t[0]; })[0] || [])[1] || '' %></div>
-    <% subs.forEach(function (s) { %><a href="<%= s[0] %>" class="<%= activeSub === s[0] ? 'active' : '' %>"><%= s[1] %></a><% }); %>
+    <% subs.forEach(function (s) { %><a href="<%= s[0] %>" class="<%= (activeSub === s[0] ? 'active' : '') + (s[2] === 'pair' ? ' pair' : '') %>"><% if (s[2] === 'pair') { %><span class="pair-mark">*</span><% } %><%= s[1] %></a><% }); %>
   </aside>
   <main class="container">
 <% } else { %>
