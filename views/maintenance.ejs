@@ -9,6 +9,7 @@
   <div style="border-top:1px solid #eee;padding:10px 0">
     <b>#<%= l.truck_number %></b> · <%= fmtDate(l.log_date) %> · <%= l.shop || l.mechanic || '' %> — <%= l.description %> · <b><%= money(l.cost) %></b><% if (l.entered_by) { %> · entered by <%= l.entered_by %><% } %><% if (l.photo_data) { %> · <a href="/mytruck/repairs/<%= l.id %>/photo">Invoice photo</a><% } %>
     <div style="margin-top:6px">
+      <a class="btn small" href="/maintenance/<%= l.id %>/edit">Edit</a>
       <form class="inline" method="POST" action="/maintenance/<%= l.id %>/review"><button class="btn small" type="submit">Reviewed &amp; Recorded</button></form>
       <form class="inline" method="POST" action="/maintenance/<%= l.id %>/delete" onsubmit="return confirm('Delete this record?')"><button class="btn small danger" type="submit">Delete</button></form>
     </div>
@@ -41,6 +42,7 @@
       <td><%= l.mechanic || '' %></td>
       <td class="num"><%= money(l.cost) %></td>
       <td>
+        <a class="btn small" href="/maintenance/<%= l.id %>/edit">Edit</a>
         <form class="inline" method="POST" action="/maintenance/<%= l.id %>/delete" onsubmit="return confirm('Delete this record?')"><button class="btn small danger" type="submit">Delete</button></form>
       </td>
     </tr>
