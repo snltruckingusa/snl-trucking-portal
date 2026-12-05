@@ -429,7 +429,7 @@
        where the wide table pushed it off the right edge of the
        screen. Same form, same fields, same POST — only its home
        moved. top/height follow the sticky header (--topbar-h). */
-    .edit-panel { position: fixed; top: var(--topbar-h, 94px); right: 0; width: 400px; max-width: 92vw; height: calc(100vh - var(--topbar-h, 94px)); overflow-y: auto; background: #fff; border-left: 1.5px solid #b9c8d8; box-shadow: -6px 0 24px rgba(15,42,74,.18); z-index: 80; padding: 14px 16px 20px; box-sizing: border-box; }
+    .edit-panel { position: fixed; top: var(--topbar-h, 94px); right: max(0px, calc((100vw - 1280px) / 2)); width: 400px; max-width: 92vw; height: calc(100vh - var(--topbar-h, 94px)); overflow-y: auto; background: #fff; border-left: 1.5px solid #b9c8d8; box-shadow: -6px 0 24px rgba(15,42,74,.18); z-index: 80; padding: 14px 16px 20px; box-sizing: border-box; }
     .edit-panel[hidden] { display: none; }
     .edit-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; margin-bottom: 10px; }
     .edit-panel-title { font-size: 16px; font-weight: 700; }
