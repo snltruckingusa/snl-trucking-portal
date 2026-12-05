@@ -347,7 +347,10 @@ router.post('/:id/edit', requireLogin, async (req, res) => {
       'UPDATE fuel SET fuel_date=$1, gallons=$2, pump_price=$3, tcs_price=$4, cost=$5, truck_number=$6, driver_id=$7 WHERE id=$8',
       [req.body.fuel_date, gallons, num(req.body.pump_price), tcs_price, cost, truck_number || null, driver_id, req.params.id]
     );
-    res.redirect('/fuel');
+    // Panel edits return to the page they were made on (Record or
+    // Add); anything else falls back to the Fuel home.
+    const nextUrl = (req.body.next || '');
+    res.redirect(nextUrl.startsWith('/fuel') ? nextUrl : '/fuel');
   } catch (e) {
     console.error('fuel edit failed:', e);
     res.redirect('/fuel');
