@@ -353,6 +353,32 @@ router.get('/', requireLogin, async (req, res) => {
     "SELECT * FROM contact_messages ORDER BY (status = 'new') DESC, created_at DESC LIMIT 10"
   )).rows;
   const drivers = await query("SELECT * FROM drivers WHERE active = TRUE ORDER BY name");
+  // [dash-evidence pane - BEGIN] (Dec 5, 2026, Eric's checklist
+  // layout): full evidence items + change history for the loads in
+  // the two evidence tables, so each row's View pane (facts,
+  // evidence, Story Timeline, edit) renders on the dashboard
+  // itself. Guarded: the dashboard must never go down over this.
+  let paneLoads = {}, paneEvidence = {}, paneChanges = {}, paneTrucks = [];
+  try {
+    const paneIds = [...new Set([...missingEvidence.map(x => x.load.id), ...waivedLoads.map(x => x.load.id)])];
+    [...missingEvidence, ...waivedLoads].forEach(x => { paneLoads[x.load.id] = x.load; });
+    if (paneIds.length) {
+      const ev = await query('SELECT id, load_id, stage, extracted, created_at FROM load_evidence WHERE load_id = ANY($1) ORDER BY created_at', [paneIds]);
+      for (const row of ev.rows) {
+        if (!paneEvidence[row.load_id]) paneEvidence[row.load_id] = { load_out: 0, pod: 0, empty_in: 0, detention: 0, other: 0, dispatch: 0, load_in: 0, empty_out: 0, ow: false, items: [] };
+        paneEvidence[row.load_id][row.stage] = (paneEvidence[row.load_id][row.stage] || 0) + 1;
+        if (row.extracted && row.extracted.overweight) paneEvidence[row.load_id].ow = true;
+        paneEvidence[row.load_id].items.push(row);
+      }
+      const ch = await query('SELECT * FROM load_changes WHERE load_id = ANY($1) ORDER BY created_at DESC', [paneIds]);
+      for (const row of ch.rows) {
+        if (!paneChanges[row.load_id]) paneChanges[row.load_id] = [];
+        if (paneChanges[row.load_id].length < 30) paneChanges[row.load_id].push(row);
+      }
+    }
+    paneTrucks = (await query("SELECT truck_number FROM (SELECT regexp_replace(truck_number, '^#', '') AS truck_number FROM vehicles UNION SELECT regexp_replace(truck_number, '^#', '') FROM drivers WHERE truck_number IS NOT NULL AND truck_number <> '') t WHERE truck_number <> '' ORDER BY truck_number")).rows.map(r => r.truck_number);
+  } catch (e) { console.error('dashboard: evidence pane data unavailable -', e.message); }
+  // [dash-evidence pane - END]
   return res.render('dashboard', {
     isAdmin: true,
     today,
@@ -363,6 +389,7 @@ router.get('/', requireLogin, async (req, res) => {
     idleDrivers: idleDrivers.rows, expiringDocs: expiringDocs.rows, mpgFlags: mpgFlags.rows,
     maintDue,
     missingEvidence, waivedLoads, stageLabels: STAGE_LABELS, siteMessages, vehicleMap,
+    paneLoads, paneEvidence, paneChanges, paneTrucks,
     deliveryParts, pendingDelivery, pendingReturns,
   });
 });
