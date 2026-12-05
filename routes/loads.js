@@ -604,8 +604,22 @@ router.get('/', requireLogin, async (req, res) => {
       }
     }
     const briefing = mode === 'week' ? weekBriefing(r.rows, evidence, returnClaims) : null;
+    // Change history per load for the View pane (Dec 5, 2026): the
+    // pane carries the load's detailed history so the list row can
+    // stay one line.
+    const changesByLoad = {};
+    if (r.rows.length) {
+      const ch = await query(
+        'SELECT load_id, changed_by, field, old_value, new_value, created_at FROM load_changes WHERE load_id = ANY($1) ORDER BY id DESC',
+        [r.rows.map(l => l.id)]
+      );
+      for (const row of ch.rows) {
+        if (!changesByLoad[row.load_id]) changesByLoad[row.load_id] = [];
+        if (changesByLoad[row.load_id].length < 30) changesByLoad[row.load_id].push(row);
+      }
+    }
     res.render('loads', {
-      loads: r.rows, drivers: drivers.rows, trucks: await truckList(), evidence, emptyMatch,
+      loads: r.rows, drivers: drivers.rows, trucks: await truckList(), evidence, emptyMatch, changesByLoad,
       myPrepulls: ppData.myPrepulls, pendingPrepulls: ppData.pendingPrepulls,
       filters: { from: req.query.from || '', to: req.query.to || '', driver_id: req.query.driver_id || '', status: req.query.status || '' },
       isAdmin: isAdmin(req), scopedDriverId: scopedDriverId(req),
