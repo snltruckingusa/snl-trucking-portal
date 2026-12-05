@@ -2,83 +2,7 @@
 <h1>Loads</h1>
 <p class="notice" style="border-left:4px solid #2e7d32;padding-left:10px">A trip closes when the <b>empty-in ticket</b> lands — that is when the money is released and the load can be settled.</p>
 <% if (typeof notice !== 'undefined' && notice) { %><div class="alert"><%= notice %></div><% } %>
-<p><a class="btn secondary" href="/loads/visit">Terminal visit — return an empty + pick up a load, one photo</a> <span class="notice">The visit's gate photo files on both loads at once: empty-in on the returned load, load-out on the picked-up load.</span></p>
-
-<div class="card">
-  <h2>Add from dispatch capture or ticket photo (OCR)</h2>
-  <p class="notice">Upload the dispatcher's order capture — the empty container and PIN, load container, PIN and BOL, delivery city, and appointment are read automatically to fill in the form below. A gate ticket or POD photo works too. <b>Read values are suggestions only — always check and fix them before saving.</b></p>
-  <form method="POST" action="/loads/ocr" enctype="multipart/form-data">
-    <label>Ticket photo</label>
-    <input type="file" name="ticket" accept="image/*" required>
-    <div style="margin-top:12px"><button type="submit">Read photo</button></div>
-  </form>
-  <% if (ocrNotice) { %><div class="alert" style="margin-top:12px"><%= ocrNotice %></div><% } %>
-</div>
-
-<div class="card">
-  <h2>Add load</h2>
-  <form method="POST" action="/loads">
-    <% if (ocr && ocr.ticket_photo) { %><input type="hidden" name="ticket_photo" value="<%= ocr.ticket_photo %>"><% } %>
-    <div class="form-row">
-      <% if (isAdmin) { %>
-      <div><label>Driver</label><select name="driver_id" id="load-driver" required>
-        <option value="" selected>-- Select driver --</option>
-        <% drivers.forEach(function(d){ %><option value="<%= d.id %>" data-truck="<%= String(d.truck_number || '').replace(/^#/, '') %>" <%= ocr && scopedDriverId === d.id ? 'selected' : '' %>><%= d.name %> (#<%= d.truck_number || '' %>)</option><% }) %>
-      </select></div>
-      <% } else { %>
-      <input type="hidden" name="driver_id" value="<%= scopedDriverId %>">
-      <% } %>
-      <% var myTruck = ''; drivers.forEach(function(d){ if (String(d.id) === String(scopedDriverId)) myTruck = String(d.truck_number || '').replace(/^#/, ''); }); %>
-      <div><label>Truck</label><select name="truck_number" id="load-truck"<% if (isAdmin) { %> required<% } %>>
-        <% if (isAdmin) { %><option value="" selected>-- Select truck # --</option><% } %>
-        <% (typeof trucks !== 'undefined' ? trucks : []).forEach(function(t){ %><option value="<%= t %>" <%= t === myTruck ? 'selected' : '' %>>#<%= t %></option><% }) %>
-      </select></div>
-      <div><label>Date</label><input type="date" name="load_date" required value="<%= fmtDate(new Date()) %>"></div>
-      <div><label>Job type</label><select name="job_type">
-        <option value="standard" <%= !ocr || !ocr.job_type || ocr.job_type === 'standard' ? 'selected' : '' %>>Standard — Empty in · Load out</option>
-        <option value="in_out_empty" <%= ocr && ocr.job_type === 'in_out_empty' ? 'selected' : '' %>>Load in · Empty out</option>
-        <option value="in_out_load" <%= ocr && ocr.job_type === 'in_out_load' ? 'selected' : '' %>>Load in · Load out</option>
-      </select></div>
-    </div>
-    <div class="groupbox">
-      <div class="gb-title">1 — Empty return <span class="notice">· which container goes into the terminal first</span></div>
-      <div class="form-row">
-        <div><label>Empty container #</label><input name="empty_container" value="<%= ocr ? (ocr.empty_container || '') : '' %>" placeholder="The empty you return today"></div>
-        <div><label>Empty PIN</label><input name="empty_pin" value="<%= ocr ? (ocr.empty_pin || '') : '' %>"></div>
-      </div>
-    </div>
-    <div class="groupbox">
-      <div class="gb-title">2 — Load out &amp; delivery</div>
-      <div class="form-row">
-        <div><label>Container #</label><input name="container_no" value="<%= ocr ? ocr.container_no : '' %>" placeholder="MSKU3613700"></div>
-        <div><label>Load PIN</label><input name="load_pin" value="<%= ocr ? (ocr.load_pin || '') : '' %>"></div>
-        <div><label>BOL / Reference</label><input name="bol_ref" value="<%= ocr ? ocr.bol_ref : '' %>"></div>
-        <div><label>Pickup</label><input name="pickup" value="<%= ocr && ocr.pickup ? ocr.pickup : 'GPA' %>"></div>
-        <div><label>Delivery (city)</label><input name="delivery" value="<%= ocr ? ocr.delivery : '' %>"></div>
-      </div>
-      <div class="form-row">
-        <div><label>Notes (address as dispatched)</label><input name="notes" value="<%= ocr ? (ocr.notes || '') : '' %>"></div>
-        <div><label>Appointment time</label><input type="time" name="appointment_time" value="<%= ocr ? (ocr.appointment_time || '') : '' %>"></div>
-      </div>
-    </div>
-    <div class="groupbox">
-      <div class="gb-title">3 — Amounts</div>
-      <div class="form-row">
-        <div><label>Rate ($)</label><input name="rate" type="number" step="0.01" value="0"></div><div><label>Return ($)</label><input name="return_fee" type="number" step="0.01" value="0"></div>
-        <div><label>Prepull ($)</label><input name="prepull" type="number" step="0.01" value="0"></div>
-        <div><label>Reefer ($)</label><input name="reefer" type="number" step="0.01" value="0"></div>
-        <div><label>Detention ($)</label><input name="detention" type="number" step="0.01" value="0"></div>
-        <div><label>Overweight ($)</label><input name="overweight" type="number" step="0.01" value="0"></div>
-        <div><label>FSC ($)</label><input name="fsc" type="number" step="0.01" value="0"></div>
-        <div><label>Miles</label><input name="miles" type="number" step="0.1" value="0"></div>
-        <% if (isAdmin) { %><div><label>Status</label><select name="status"><option value="pending">Pending</option><option value="confirmed">Confirmed</option></select></div><% } %>
-      </div>
-    </div>
-    <div style="margin-top:12px"><button type="submit">Save load</button></div>
-  </form>
-  <p class="notice">Leave rate/FSC/miles blank to prefill the lane-chart defaults (suggestions only — the per-load actual amount set by the dispatcher always governs). Driver-entered detention stays pending until the owner approves it.</p>
-</div>
-
+<p><a class="btn" href="/loads/new">+ New / Add load</a> <a class="btn secondary" href="/loads/visit">Terminal visit — return an empty + pick up a load, one photo</a></p>
 <div class="card">
   <h2><%= mode === 'week' ? 'Loads — week view' : 'Load list' %></h2>
   <% if (!isAdmin) { %>
@@ -532,12 +456,4 @@
   <% if (!loads.length) { %><p class="notice"><%= mode === 'week' ? 'No loads this week.' : 'No loads found.' %></p><% } %>
   <p class="notice">Only <b>confirmed</b> loads count in settlement.</p>
 </div>
-<script>
-(function(){
-  var ds = document.getElementById('load-driver'), ts = document.getElementById('load-truck');
-  if (!ds || !ts) return;
-  function sync(){ var o = ds.options[ds.selectedIndex]; var t = o ? o.getAttribute('data-truck') : ''; if (!t) return; for (var i = 0; i < ts.options.length; i++) { if (ts.options[i].value === t) { ts.selectedIndex = i; break; } } }
-  ds.addEventListener('change', sync); sync();
-})();
-</script>
 <%- include('partials/footer') %>
