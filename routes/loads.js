@@ -428,7 +428,47 @@ function ticketProblems(l, ev) {
   return problems;
 }
 
-function weekBriefing(rows, evidence) {
+// Whole days between two ISO dates (date-only arithmetic, so the
+// count is the calendar's, not the clock's).
+function daysBetweenISO(fromISO, toISO) {
+  const a = Date.parse(fromISO + 'T00:00:00Z');
+  const b = Date.parse(toISO + 'T00:00:00Z');
+  if (isNaN(a) || isNaN(b)) return 0;
+  return Math.max(0, Math.round((b - a) / 86400000));
+}
+
+// The empty return still out on a delivered load (Eric, 2026-12-04):
+// not an error — a step in the flow, with an owner. The line names
+// WHOSE TURN the return is: the driver who delivered the load, unless
+// another driver has claimed the return as a prepull (a pending
+// claim), or the container waits at the S&L yard for a yard run. The
+// return counts as DONE — no line at all — when a return prepull for
+// the container has been approved, or a yard drop has been cleared.
+// Only an unreturned empty 2+ days old (delivery date vs today — the
+// server runs on America/New_York, see server.js) escalates into a
+// problem that counts toward the attention total; a fresh one renders
+// as a neutral ownership line. `claims` maps an UPPERCASE container
+// number to the latest empty-return prepull for it:
+// { status: 'pending' | 'approved', driver_name }.
+function returnNoteFor(l, claims, todayISO) {
+  if (l.progress !== 'delivered') return null;
+  if (l.yard_drop && l.yard_cleared_on) return null;
+  const claim = l.container_no ? claims[String(l.container_no).toUpperCase()] : null;
+  if (claim && claim.status === 'approved') return null;
+  const deliveredISO = fmtDate(l.delivered_on || l.load_date);
+  const days = deliveredISO ? daysBetweenISO(deliveredISO, todayISO) : 0;
+  const escalated = days >= 2;
+  let whose;
+  if (claim && claim.status === 'pending') whose = `${claim.driver_name}'s turn`;
+  else if (l.yard_drop) whose = 'at the yard — waiting for a driver';
+  else whose = `${l.driver_name}'s turn`;
+  const text = escalated ? `Return pending ${days} days — ${whose}` : `Return pending — ${whose}`;
+  return { text, escalated, days };
+}
+
+function weekBriefing(rows, evidence, returnClaims, todayISO) {
+  const claims = returnClaims || {};
+  const today = todayISO || toISODate(new Date());
   const counts = { scheduled: 0, picked: 0, delivered: 0, returned: 0 };
   let total = 0, pending = 0, confirmed = 0;
   const stuck = [];
@@ -437,18 +477,24 @@ function weekBriefing(rows, evidence) {
     total += loadTotal(l);
     if (l.status === 'confirmed') confirmed += 1; else pending += 1;
     const reasons = [];
-    if (l.progress === 'delivered') reasons.push('Delivered — empty not returned yet');
     if (l.status === 'pending' && !l.dispatch_ok) reasons.push('Dispatch not approved');
     if (l.status === 'pending' && !l.tickets_ok) {
       const probs = ticketProblems(l, evidence[l.id]);
       reasons.push('Tickets not approved' + (probs.length ? ' — ' + probs.join('; ') : ''));
     }
     if (l.status === 'pending' && l.dispatch_ok && l.tickets_ok) reasons.push('Approved — waiting to confirm');
-    if (reasons.length) stuck.push({ load: l, reasons });
+    const note = returnNoteFor(l, claims, today);
+    if (reasons.length || note) {
+      stuck.push({
+        load: l, reasons, returnNote: note,
+        attention: reasons.length > 0 || !!(note && note.escalated),
+      });
+    }
   }
   // Oldest first — the longest-stuck load sits at the top.
   stuck.sort((a, b) => (new Date(a.load.load_date) - new Date(b.load.load_date)) || (a.load.id - b.load.id));
-  return { counts, total: Math.round(total * 100) / 100, pending, confirmed, stuck };
+  const attentionCount = stuck.filter(x => x.attention).length;
+  return { counts, total: Math.round(total * 100) / 100, pending, confirmed, stuck, attentionCount };
 }
 
 router.get('/', requireLogin, async (req, res) => {
@@ -517,7 +563,30 @@ router.get('/', requireLogin, async (req, res) => {
     if (matchIds.length) Object.assign(evidence, await evidenceSummary(matchIds));
     decorateRows(r.rows);
     const ppData = await prepullData(req);
-    const briefing = mode === 'week' ? weekBriefing(r.rows, evidence) : null;
+    // Return claims for the briefing's ownership lines: the latest
+    // empty-return prepull (pending or approved) per container among
+    // this week's delivered loads.
+    let returnClaims = {};
+    if (mode === 'week') {
+      const conts = [...new Set(r.rows
+        .filter(l => l.progress === 'delivered' && l.container_no)
+        .map(l => String(l.container_no).toUpperCase()))];
+      if (conts.length) {
+        const pr = await query(
+          `SELECT p.container_no, p.status, d.name AS driver_name
+             FROM prepulls p JOIN drivers d ON d.id = p.driver_id
+            WHERE p.kind = 'empty_return' AND p.status IN ('pending', 'approved')
+              AND UPPER(p.container_no) = ANY($1)
+            ORDER BY p.work_date DESC, p.id DESC`,
+          [conts]
+        );
+        for (const row of pr.rows) {
+          const k = String(row.container_no).toUpperCase();
+          if (!returnClaims[k]) returnClaims[k] = { status: row.status, driver_name: row.driver_name };
+        }
+      }
+    }
+    const briefing = mode === 'week' ? weekBriefing(r.rows, evidence, returnClaims) : null;
     res.render('loads', {
       loads: r.rows, drivers: drivers.rows, trucks: await truckList(), evidence, emptyMatch,
       myPrepulls: ppData.myPrepulls, pendingPrepulls: ppData.pendingPrepulls,
@@ -596,6 +665,59 @@ router.post('/ocr', requireLogin, upload.single('ticket'), async (req, res) => {
   });
 });
 
+// Insert one load row from Add-form fields — the single create path,
+// shared by POST /loads and the terminal-visit entry below, so a load
+// is the same record however it was entered. The defaults are the Add
+// form's own: lane-chart suggestions when rate/FSC/miles are all blank,
+// driver-entered detention as a pending claim, the owner's entries
+// dispatch-approved by definition (and fully approved when he files
+// them confirmed), driver entries waiting for the owner's dispatch
+// approval. Returns the new load's id.
+async function insertLoad(body, driverId, scope) {
+  const appointment = apptFromParts(body.load_date, body.appointment_time);
+  const jobType = ['standard', 'in_out_empty', 'in_out_load'].includes(body.job_type) ? body.job_type : 'standard';
+  const delivery = (body.delivery || '').trim() || null;
+  let rate = num(body.rate), fsc = num(body.fsc), miles = num(body.miles);
+  // Lane chart suggestion: when money/miles were left blank, prefill from
+  // the rate chart for the delivery city. These are defaults only — the
+  // dispatcher sometimes prices per load and the actual amount governs.
+  if (rate === 0 && fsc === 0 && miles === 0) {
+    const lane = matchLane(delivery);
+    if (lane) {
+      if (lane.rate) rate = lane.rate;
+      if (lane.fsc) fsc = lane.fsc;
+      if (lane.miles) miles = lane.miles;
+    }
+  }
+  const detentionAmt = num(body.detention);
+  // Driver-entered detention is a CLAIM: pending until the owner approves.
+  const detentionStatus = detentionAmt > 0 ? (scope ? 'pending' : 'approved') : 'none';
+  const finalStatus = !scope && body.status === 'confirmed' ? 'confirmed' : 'pending';
+  // Staged approvals: the owner's own entries are dispatch-approved by
+  // definition; a confirmed entry is fully approved. Driver entries
+  // wait for the owner's dispatch approval.
+  const dispatchOk = !scope;
+  const ticketsOk = finalStatus === 'confirmed';
+  let truck_number = normTruck(body.truck_number);
+  if (!truck_number) truck_number = await defaultTruck(driverId);
+  const ins = await query(
+    `INSERT INTO loads (driver_id, load_date, container_no, bol_ref, pickup, delivery,
+       appointment, rate, return_fee, prepull, reefer, detention, detention_status, overweight, fsc, miles, status, ticket_photo, notes, empty_container, dispatch_ok, tickets_ok, empty_pin, load_pin, job_type, truck_number)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26) RETURNING id`,
+    [driverId, body.load_date, (body.container_no || '').trim() || null,
+     (body.bol_ref || '').trim() || null, (body.pickup || '').trim() || null,
+     delivery,
+     appointment && !isNaN(appointment) ? appointment : null,
+     rate, num(body.return_fee), num(body.prepull), num(body.reefer), detentionAmt, detentionStatus,
+     num(body.overweight), fsc,
+     miles, finalStatus,
+     body.ticket_photo || null, (body.notes || '').trim() || null,
+     (body.empty_container || '').trim().toUpperCase() || null, dispatchOk, ticketsOk,
+     (body.empty_pin || '').trim() || null, (body.load_pin || '').trim() || null, jobType, truck_number || null]
+  );
+  return ins.rows[0].id;
+}
+
 router.post('/', requireLogin, async (req, res) => {
   const scope = scopedDriverId(req);
   const driver_id = scope || parseInt(req.body.driver_id, 10);
@@ -608,56 +730,16 @@ router.post('/', requireLogin, async (req, res) => {
   if (scope && await weekClosed(driver_id, req.body.load_date)) {
     return res.status(403).send('This week is already settled (closed). Ask the owner to add or correct entries.');
   }
-  const appointment = apptFromParts(req.body.load_date, req.body.appointment_time);
-  const jobType = ['standard', 'in_out_empty', 'in_out_load'].includes(req.body.job_type) ? req.body.job_type : 'standard';
-  const delivery = (req.body.delivery || '').trim() || null;
-  let rate = num(req.body.rate), fsc = num(req.body.fsc), miles = num(req.body.miles);
-  // Lane chart suggestion: when money/miles were left blank, prefill from
-  // the rate chart for the delivery city. These are defaults only — the
-  // dispatcher sometimes prices per load and the actual amount governs.
-  if (rate === 0 && fsc === 0 && miles === 0) {
-    const lane = matchLane(delivery);
-    if (lane) {
-      if (lane.rate) rate = lane.rate;
-      if (lane.fsc) fsc = lane.fsc;
-      if (lane.miles) miles = lane.miles;
-    }
-  }
-  const detentionAmt = num(req.body.detention);
-  // Driver-entered detention is a CLAIM: pending until the owner approves.
-  const detentionStatus = detentionAmt > 0 ? (scope ? 'pending' : 'approved') : 'none';
-  const finalStatus = !scope && req.body.status === 'confirmed' ? 'confirmed' : 'pending';
-  // Staged approvals: the owner's own entries are dispatch-approved by
-  // definition; a confirmed entry is fully approved. Driver entries
-  // wait for the owner's dispatch approval.
-  const dispatchOk = !scope;
-  const ticketsOk = finalStatus === 'confirmed';
-  let truck_number = normTruck(req.body.truck_number);
-  if (!truck_number) truck_number = await defaultTruck(driver_id);
-  const ins = await query(
-    `INSERT INTO loads (driver_id, load_date, container_no, bol_ref, pickup, delivery,
-       appointment, rate, return_fee, prepull, reefer, detention, detention_status, overweight, fsc, miles, status, ticket_photo, notes, empty_container, dispatch_ok, tickets_ok, empty_pin, load_pin, job_type, truck_number)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26) RETURNING id`,
-    [driver_id, req.body.load_date, (req.body.container_no || '').trim() || null,
-     (req.body.bol_ref || '').trim() || null, (req.body.pickup || '').trim() || null,
-     delivery,
-     appointment && !isNaN(appointment) ? appointment : null,
-     rate, num(req.body.return_fee), num(req.body.prepull), num(req.body.reefer), detentionAmt, detentionStatus,
-     num(req.body.overweight), fsc,
-     miles, finalStatus,
-     req.body.ticket_photo || null, (req.body.notes || '').trim() || null,
-     (req.body.empty_container || '').trim().toUpperCase() || null, dispatchOk, ticketsOk,
-     (req.body.empty_pin || '').trim() || null, (req.body.load_pin || '').trim() || null, jobType, truck_number || null]
-  );
+  const newId = await insertLoad(req.body, driver_id, scope);
   // The dispatch capture is the root document of the load (Eric,
   // 2026-11-14): everything on the skeleton was read from it, so the
   // photo itself stays on file as Step 1 evidence — stored durably in
   // the database like the ticket photos.
-  if (req.body.ticket_photo && ins.rows.length) {
+  if (req.body.ticket_photo) {
     try {
       const p = path.join(__dirname, '..', req.body.ticket_photo);
       if (fs.existsSync(p)) {
-        await saveEvidence(ins.rows[0].id, 'dispatch',
+        await saveEvidence(newId, 'dispatch',
           { buffer: fs.readFileSync(p), mimetype: 'image/jpeg' }, req.session.user.username);
       }
     } catch (e) { /* best-effort — the load itself is saved */ }
@@ -1300,6 +1382,172 @@ router.post('/prepulls/:id/approve', requireLogin, requireAdmin, async (req, res
 router.post('/prepulls/:id/reject', requireLogin, requireAdmin, async (req, res) => {
   await query("UPDATE prepulls SET status = 'rejected', decided_at = now() WHERE id = $1", [req.params.id]);
   res.redirect(req.get('Referrer') || '/loads');
+});
+
+// ---- Terminal visit entry (Eric, 2026-12-04) ----------------------
+// The entry unit is ONE TERMINAL VISIT, not one load: the driver
+// rolls in with an empty and rolls out with the next load, and the
+// one gate photo covers both moves. Filing the two halves as
+// separate loads broke that connection — the return half showed as
+// missing on one load while the pickup waited on another. Here the
+// SAME uploaded photo is filed as the empty-in ticket on the
+// returned load and as the load-out ticket on the picked-up load,
+// through the same saveEvidence / applyTicketMoney / advanceProgress
+// path the step buttons use — no parallel evidence store, no second
+// progress logic. The money unit stays the load, exactly as before.
+// Permissions match evidence upload: whoever may upload evidence to
+// a load may file a visit for it, and a driver only ever touches his
+// own loads. Both sides are validated BEFORE any write, so a refused
+// visit saves nothing. (This codebase runs no multi-statement
+// transactions anywhere; validate-first is its atomicity pattern.)
+
+router.get('/visit', requireLogin, async (req, res) => {
+  try {
+    const scope = scopedDriverId(req);
+    const scopeSql = scope ? 'AND l.driver_id = $1' : '';
+    const params = scope ? [scope] : [];
+    // Return candidates: delivered, the empty still out, and not
+    // waiting at the yard (a yard container's terminal run is claimed
+    // as a prepull instead). A Load in · Empty out job is excluded —
+    // its closing ticket is the empty-out, filed on the load itself.
+    const ret = await query(
+      `SELECT l.*, d.name AS driver_name FROM loads l JOIN drivers d ON d.id = l.driver_id
+        WHERE l.progress = 'delivered' AND NOT COALESCE(l.yard_drop, FALSE)
+          AND COALESCE(l.job_type, 'standard') <> 'in_out_empty' ${scopeSql}
+        ORDER BY l.load_date ASC, l.id ASC`, params);
+    // Pickup candidates: entered already, still awaiting pickup.
+    const pick = await query(
+      `SELECT l.*, d.name AS driver_name FROM loads l JOIN drivers d ON d.id = l.driver_id
+        WHERE l.progress = 'scheduled'
+          AND COALESCE(l.job_type, 'standard') <> 'in_out_empty' ${scopeSql}
+        ORDER BY l.load_date ASC, l.id ASC`, params);
+    const drivers = await query('SELECT * FROM drivers ORDER BY name');
+    res.render('load-visit', {
+      returns: ret.rows, pickups: pick.rows, drivers: drivers.rows,
+      trucks: await truckList(),
+      isAdmin: isAdmin(req), scopedDriverId: scope,
+      today: toISODate(new Date()),
+      notice: req.query.notice || null,
+    });
+  } catch (e) {
+    console.error('visit form failed:', e);
+    return res.status(500).send('Failed to load. Please try again.');
+  }
+});
+
+router.post('/visit', requireLogin, uploadMem.single('photo'), async (req, res) => {
+  const scope = scopedDriverId(req);
+  const username = req.session.user.username;
+  const back = (msg) => res.redirect('/loads/visit?notice=' + encodeURIComponent(msg));
+  try {
+    if (!req.file) {
+      return back('A visit needs the terminal ticket photo — one photo covers the return and the pickup. Nothing was saved.');
+    }
+    const returnId = parseInt(req.body.return_load_id, 10) || null;
+    const pickupMode = ['existing', 'new'].includes(req.body.pickup_mode) ? req.body.pickup_mode : 'none';
+    const pickupId = pickupMode === 'existing' ? (parseInt(req.body.pickup_load_id, 10) || null) : null;
+    if (!returnId && pickupMode === 'none') {
+      return back('Pick at least one side — an empty return, a pickup, or both. Nothing was saved.');
+    }
+    if (pickupMode === 'existing' && !pickupId) {
+      return back('Pick the load you picked up — or choose "No pickup this visit". Nothing was saved.');
+    }
+    if (returnId && pickupId && returnId === pickupId) {
+      return back('The return and the pickup cannot be the same load. Nothing was saved.');
+    }
+
+    // ---- Validate EVERYTHING before any write. ----
+    let returnLoad = null;
+    if (returnId) {
+      const r = await query('SELECT * FROM loads WHERE id = $1', [returnId]);
+      if (!r.rows.length) return back('That return load no longer exists. Nothing was saved.');
+      returnLoad = r.rows[0];
+      if (scope && returnLoad.driver_id !== scope) return res.status(403).send('Forbidden.');
+      if (returnLoad.progress === 'returned') {
+        return back(`${returnLoad.container_no || 'That load'} is already returned — a load cannot be returned twice. Nothing was saved.`);
+      }
+      if (returnLoad.progress !== 'delivered') {
+        return back(`${returnLoad.container_no || 'That load'} is not waiting for its empty return. Nothing was saved.`);
+      }
+      if (returnLoad.yard_drop) {
+        return back(`${returnLoad.container_no || 'That load'} is waiting at the S&L yard — its terminal run is claimed as a yard prepull, not a visit. Nothing was saved.`);
+      }
+      if ((returnLoad.job_type || 'standard') === 'in_out_empty') {
+        return back('That is a Load in · Empty out job — its closing ticket is the empty-out, filed on the load itself. Nothing was saved.');
+      }
+      const ev = await query(
+        "SELECT COUNT(*) AS n FROM load_evidence WHERE load_id = $1 AND stage = 'empty_in'", [returnLoad.id]);
+      if (parseInt(ev.rows[0].n, 10) > 0) {
+        return back(`${returnLoad.container_no || 'That load'} already has its empty-in ticket on file. Nothing was saved.`);
+      }
+    }
+    let pickupLoad = null;
+    let newBody = null, newDriverId = null;
+    if (pickupMode === 'existing') {
+      const r = await query('SELECT * FROM loads WHERE id = $1', [pickupId]);
+      if (!r.rows.length) return back('That pickup load no longer exists. Nothing was saved.');
+      pickupLoad = r.rows[0];
+      if (scope && pickupLoad.driver_id !== scope) return res.status(403).send('Forbidden.');
+      if (pickupLoad.progress !== 'scheduled') {
+        return back(`${pickupLoad.container_no || 'That load'} is already picked up — a load cannot be picked up twice. Nothing was saved.`);
+      }
+      const ev = await query(
+        "SELECT COUNT(*) AS n FROM load_evidence WHERE load_id = $1 AND stage = 'load_out'", [pickupLoad.id]);
+      if (parseInt(ev.rows[0].n, 10) > 0) {
+        return back(`${pickupLoad.container_no || 'That load'} already has its load-out ticket on file. Nothing was saved.`);
+      }
+    } else if (pickupMode === 'new') {
+      const container = (req.body.new_container_no || '').trim().toUpperCase();
+      if (!container) return back('A new pickup needs its container number. Nothing was saved.');
+      newDriverId = scope || parseInt(req.body.new_driver_id, 10) || null;
+      if (!newDriverId) return back('Pick the driver for the new load. Nothing was saved.');
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(req.body.new_load_date || '') ? req.body.new_load_date : toISODate(new Date());
+      // Correction policy, the Add form's own rule: drivers cannot add
+      // entries into a closed week.
+      if (scope && await weekClosed(newDriverId, date)) {
+        return res.status(403).send('This week is already settled (closed). Ask the owner to add or correct entries.');
+      }
+      // The new load is built with the Add form's field names and goes
+      // through insertLoad, so it is the same record the Add form
+      // would have made (lane-chart suggestion included).
+      newBody = {
+        load_date: date, container_no: container,
+        bol_ref: req.body.new_bol_ref || '', pickup: (req.body.new_pickup || '').trim() || 'GPA',
+        delivery: req.body.new_delivery || '', appointment_time: '',
+        rate: '', return_fee: '', prepull: '', reefer: '', detention: '', overweight: '', fsc: '', miles: '',
+        ticket_photo: '', notes: '', empty_container: '', empty_pin: '',
+        load_pin: req.body.new_load_pin || '', job_type: 'standard',
+        truck_number: req.body.new_truck_number || '', status: '',
+      };
+    }
+
+    // ---- Writes: create the pickup load first when it is new, then
+    // file the one photo on both loads through the existing path. ----
+    if (newBody) {
+      const newId = await insertLoad(newBody, newDriverId, scope);
+      const r = await query('SELECT * FROM loads WHERE id = $1', [newId]);
+      pickupLoad = r.rows[0];
+    }
+    const done = [];
+    if (returnLoad) {
+      const saved = await saveEvidence(returnLoad.id, 'empty_in', req.file, username);
+      await applyTicketMoney(returnLoad, 'empty_in', saved.extracted, username);
+      await advanceProgress(returnLoad);
+      done.push(`${returnLoad.container_no || 'Load'} — empty returned`);
+    }
+    if (pickupLoad) {
+      const saved = await saveEvidence(pickupLoad.id, 'load_out', req.file, username);
+      await applyTicketMoney(pickupLoad, 'load_out', saved.extracted, username);
+      await advanceProgress(pickupLoad);
+      done.push(`${pickupLoad.container_no || 'Load'} — picked up`);
+    }
+    const msg = 'Visit recorded: ' + done.join(' · ') + '.';
+    return res.redirect((scope ? '/loads?day=' + toISODate(new Date()) + '&' : '/loads?')
+      + 'notice=' + encodeURIComponent(msg));
+  } catch (e) {
+    console.error('visit entry failed:', e);
+    return res.status(500).send('Visit entry failed. Please try again.');
+  }
 });
 
 module.exports = router;
