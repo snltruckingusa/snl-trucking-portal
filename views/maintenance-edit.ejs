@@ -1,0 +1,16 @@
+<%- include('partials/header', { title: 'Edit mechanic log' }) %>
+<h1>Edit mechanic log</h1>
+<div class="card">
+  <form method="POST" action="/maintenance/<%= log.id %>/edit">
+    <div class="form-row">
+      <div><label>Truck #</label><input name="truck_number" required value="<%= log.truck_number %>"></div>
+      <div><label>Date</label><input type="date" name="log_date" required value="<%= fmtDate(log.log_date) %>"></div>
+      <div><label>Mechanic</label><input name="mechanic" value="<%= log.mechanic || '' %>"></div>
+      <div><label>Cost ($)</label><input name="cost" type="number" step="0.01" value="<%= log.cost %>"></div>
+    </div>
+    <label>Work done</label>
+    <textarea name="description" rows="2" required><%= log.description %></textarea>
+    <div style="margin-top:12px"><button type="submit">Save changes</button> <a href="/maintenance">Back to maintenance</a></div>
+  </form>
+</div>
+<%- include('partials/footer') %>
