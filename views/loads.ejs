@@ -236,113 +236,48 @@
     <% }) %>
   </div>
   <% } %>
-  <div class="table-wrap" style="margin-top:12px"><table>
-    <tr><th>Date</th><th>Driver</th><th>Truck</th><th>Container / BOL</th><th>Pickup → Delivery</th><th class="num">Amount</th><th class="num">Miles</th><th>Status</th><th>Progress</th><th></th></tr>
-    <% loads.forEach(function(l){ %>
+  <% var shortDate = function(d){ if (!d) return ''; var x = (d instanceof Date) ? d : new Date(String(d).slice(0, 10) + 'T00:00:00'); return (x.getMonth() + 1) + '/' + x.getDate() + '/' + x.getFullYear(); }; %>
+  <div class="table-wrap" style="margin-top:12px"><table class="loads-compact">
+    <tr><th>Date</th><th>Driver</th><th>Truck#</th><th>CTN# / BOL</th><th>Pickup &rarr; Delivery</th><th>Status</th><th>Reason</th><th class="num">Amount</th><th>View</th><th>CFM</th></tr>
+    <% loads.forEach(function(l){ var ev = (typeof evidence !== 'undefined' && evidence) ? evidence[l.id] : null;
+       var reasons = [];
+       if (l.status === 'pending') {
+         if (!l.dispatch_ok) reasons.push('Dispatch not approved');
+         else if (!l.tickets_ok) {
+           var miss = [];
+           var jt2 = l.job_type || 'standard';
+           if (ev) {
+             if (jt2 === 'in_out_empty') { if (!ev.load_in) miss.push('Load-in'); if (!ev.empty_out) miss.push('Empty-out'); }
+             else { if (!ev.load_out) miss.push('Load-out'); if (!ev.pod) miss.push('POD'); if (!ev.empty_in) miss.push('Empty-in'); }
+           }
+           reasons.push(miss.length ? (miss.join(' \u00b7 ') + ' ticket') : 'Tickets not approved');
+         }
+         if (l.progress === 'delivered' && !l.yard_drop) reasons.push('Return pending');
+         if (l.detention_status === 'pending') reasons.push('Detention review');
+       }
+       if (l.confirmed_without_tickets) reasons.push(l.confirm_memo ? ('No ticket \u2014 ' + l.confirm_memo) : '\uac80\uc99d \ubbf8\uc644');
+       if (l.evidence_waived) reasons.push('Closed w/o evidence');
+       if (l.yard_drop) reasons.push('At yard' + (l.yard_drop_on ? ' \u00b7 ' + fmtDate(l.yard_drop_on) : ''));
+       if (ev && ev.ow) reasons.push('Ticket O/W over');
+       var loItC = ev ? (ev.items.filter(function(it){ return it.stage === 'load_out'; }).slice(-1)[0] || null) : null;
+       if (loItC && loItC.extracted) {
+         var mmC = [];
+         if (loItC.extracted.container_no && l.container_no && String(loItC.extracted.container_no).toUpperCase() !== String(l.container_no).toUpperCase()) mmC.push('container number');
+         if (loItC.extracted.overweight && Number(l.overweight) === 0) mmC.push('overweight');
+         if (loItC.extracted.is_reefer && Number(l.reefer) === 0) mmC.push('reefer');
+         if (mmC.length) reasons.push('Ticket mismatch: ' + mmC.join(', '));
+       } %>
     <tr>
-      <td><%= fmtDate(l.load_date) %></td>
-      <td><%= l.driver_name %></td>
-      <td>#<%= l.truck_number || l.driver_truck || '' %></td>
-      <td><%= l.container_no || '' %><br><span class="notice"><%= l.bol_ref || '' %></span><% if (l.job_type && l.job_type !== 'standard') { %><br><span class="notice"><%= l.job_type === 'in_out_empty' ? 'Load in · Empty out' : 'Load in · Load out' %></span><% } %>
-        <% if (l.ticket_photo) { %><br><a href="<%= l.ticket_photo %>" target="_blank">Photo</a><% } %>
-        <% var ev = (typeof evidence !== 'undefined' && evidence) ? evidence[l.id] : null; %>
-        <% if (ev) { %><br><span class="notice">Evidence: Load out <%= ev.load_out ? '✓' : '—' %> · POD <%= ev.pod ? '✓' : '—' %> · Empty in <%= ev.empty_in ? '✓' : '—' %></span>
-        <% if (ev.ow) { %><br><span class="badge flag">Ticket O/W over limit</span><% } %>
-        <% var loIt2 = ev.items.filter(function(it){ return it.stage === 'load_out'; }).slice(-1)[0] || null;
-           var mm2 = [];
-           if (loIt2 && loIt2.extracted) {
-             if (loIt2.extracted.container_no && l.container_no && String(loIt2.extracted.container_no).toUpperCase() !== String(l.container_no).toUpperCase()) mm2.push('container number');
-             if (loIt2.extracted.overweight && Number(l.overweight) === 0) mm2.push('overweight');
-             if (loIt2.extracted.is_reefer && Number(l.reefer) === 0) mm2.push('reefer');
-           } %>
-        <% if (mm2.length) { %><br><span class="badge flag">⚠ Ticket mismatch: <%= mm2.join(', ') %> — re-upload the ticket or fix the entry</span><% } %><% } %>
-        <% if (l.detention_status === 'pending') { %><br><span class="badge warn">Detention pending review <%= money(l.detention) %></span><% } %>
-      </td>
-      <td><%= l.pickup || '' %> → <%= l.delivery || '' %><% if (l.notes) { %><br><span class="notice"><%= l.notes %></span><% } %></td>
-      <td class="num"><%= money(loadTotal(l)) %><% if (Number(l.yard_fee)) { %><br><span class="notice">incl. yard fee <%= money(l.yard_fee) %></span><% } %></td>
-      <td class="num"><%= l.miles %><% var lane = laneFor(l.delivery); if (lane && lane.gallons) { %><br><span class="notice">Std <%= lane.gallons %> gal</span><% } %></td>
-      <td><span class="badge <%= l.status %>"><%= l.status === 'confirmed' ? 'Confirmed' : 'Pending' %></span><% if (l.status === 'pending') { %><br><span class="notice">Dispatch <%= l.dispatch_ok ? '✓' : '—' %> · Tickets <%= l.tickets_ok ? '✓' : '—' %></span><% } %></td>
-      <td>
-        <span class="badge progress"><%= PROGRESS_LABELS[l.progress] || l.progress %></span>
-        <% if (l.yard_drop) { %><br><span class="badge warn">At yard<%= l.yard_drop_on ? ' since ' + fmtDate(l.yard_drop_on) : '' %></span><% } %>
-        <% if (l.evidence_waived) { %><br><span class="badge warn">증거 없이 완료<%= l.evidence_waived_on ? ' · ' + fmtDate(l.evidence_waived_on) : '' %></span><% if (isAdmin) { %> <form class="inline" method="POST" action="/loads/<%= l.id %>/unwaive-evidence"><button class="btn small secondary" type="submit">취소</button></form><% } %><% } %>
-        <% if (l.confirmed_without_tickets) { %><br><span class="badge flag">검증 미완</span><% if (l.confirm_memo) { %> <span class="notice"><%= l.confirm_memo %></span><% } %><% } %>
-        <% if (l.progress !== 'returned' && (isAdmin || scopedDriverId === l.driver_id)) { %>
-        <form class="inline" method="POST" action="/loads/<%= l.id %>/progress"><button class="btn small secondary" type="submit">Next step</button></form>
-        <% } %>
-        <% if (l.progress === 'delivered' && !l.yard_drop && l.container_no && (isAdmin || scopedDriverId === l.driver_id)) { %>
-        <form class="inline" method="POST" action="/loads/<%= l.id %>/yard-drop"><button class="btn small secondary" type="submit">Drop at yard</button></form>
-        <% } %>
-        <% if (isAdmin && l.yard_drop) { %>
-        <form class="inline" method="POST" action="/loads/<%= l.id %>/yard-undrop"><button class="btn small secondary" type="submit">Undo yard drop</button></form>
-        <% } %>
-      </td>
-      <td>
-        <% if (isAdmin && l.status === 'pending' && !l.dispatch_ok) { %>
-        <form class="inline" method="POST" action="/loads/<%= l.id %>/approve-dispatch"><button class="btn small" type="submit">Approve dispatch</button></form>
-        <% } %>
-        <% if (isAdmin && l.status === 'pending' && l.dispatch_ok && !l.tickets_ok) { %>
-        <form class="inline" method="POST" action="/loads/<%= l.id %>/approve-tickets"><button class="btn small secondary" type="submit">Approve tickets</button></form>
-        <% } %>
-        <% if (isAdmin && l.status === 'pending') { %>
-        <form class="inline" method="POST" action="/loads/<%= l.id %>/confirm"><button class="btn small" type="submit">Confirm</button></form>
-        <% } %>
-        <% if (isAdmin || l.status === 'pending') { %><a class="btn small danger" href="/loads/<%= l.id %>/delete-form">Delete</a><% } %>
-        <% if (isAdmin) { %><button type="button" class="btn small secondary" style="margin-top:6px" data-edit-open="<%= l.id %>" data-edit-container="<%= l.container_no || '' %>">Edit</button><% } %>
-        <details style="margin-top:6px">
-          <summary class="btn small secondary">Evidence</summary>
-          <div style="min-width:280px;margin-top:8px;text-align:left">
-            <% if (ev && ev.items.length) { %>
-            <ul class="check-list">
-              <% ev.items.forEach(function(it){ %>
-              <li><a href="/loads/evidence/<%= it.id %>/photo" target="_blank"><%= it.stage === 'load_out' ? 'Load-out ticket' : it.stage === 'pod' ? 'POD' : it.stage === 'empty_in' ? 'Empty-in ticket' : it.stage === 'detention' ? 'Detention evidence' : 'Other' %></a>
-                <span class="notice"><%= new Date(it.created_at).toLocaleString() %></span>
-                <% if (it.extracted && it.extracted.cargo_wt) { %><br><span class="notice">CARGO <%= Math.round(it.extracted.cargo_wt).toLocaleString() %> lb<% if (it.extracted.ow_limit) { %> / limit <%= it.extracted.ow_limit.toLocaleString() %> lb<% } %><% if (it.extracted.overweight) { %> · <b>O/W over</b><% } %></span><% } %>
-                <% if (isAdmin) { %><br>
-                <form class="inline" method="POST" action="/loads/evidence/<%= it.id %>/stage">
-                  <select name="stage">
-                    <% if (it.stage === 'dispatch') { %><option value="dispatch" selected>Dispatch capture</option><% } %>
-                    <option value="load_out" <%= it.stage === 'load_out' ? 'selected' : '' %>>Load out EIR</option>
-                    <option value="load_in" <%= it.stage === 'load_in' ? 'selected' : '' %>>Load in EIR</option>
-                    <option value="empty_in" <%= it.stage === 'empty_in' ? 'selected' : '' %>>Empty in EIR</option>
-                    <option value="empty_out" <%= it.stage === 'empty_out' ? 'selected' : '' %>>Empty out EIR</option>
-                    <option value="pod" <%= it.stage === 'pod' ? 'selected' : '' %>>POD</option>
-                    <option value="empty_return" <%= it.stage === 'empty_return' ? 'selected' : '' %>>Empty return</option>
-                    <option value="detention" <%= it.stage === 'detention' ? 'selected' : '' %>>Detention evidence</option>
-                    <option value="other" <%= it.stage === 'other' ? 'selected' : '' %>>Other</option>
-                  </select>
-                  <button class="btn small secondary" type="submit">Save</button>
-                </form>
-                <a class="btn small danger" href="/loads/evidence/<%= it.id %>/delete-form">Delete</a><% } %>
-              </li>
-              <% }) %>
-            </ul>
-            <% } else { %><p class="notice">No evidence yet.</p><% } %>
-            <form method="POST" action="/loads/<%= l.id %>/evidence" enctype="multipart/form-data" style="margin-top:8px">
-              <div><label>Type</label><select name="stage">
-                <option value="load_out">Load out EIR</option>
-                <option value="pod">POD</option>
-                <option value="empty_in">Empty in EIR</option>
-                <option value="other">Other</option>
-              </select></div>
-              <div><label>Photo</label><input type="file" name="photo" accept="image/*" required></div>
-              <div style="margin-top:6px"><button class="btn small" type="submit">Upload</button></div>
-            </form>
-            <form method="POST" action="/loads/<%= l.id %>/detention" enctype="multipart/form-data" style="margin-top:10px">
-              <div><label>Detention claim ($) — based on the dispatcher's confirmation message</label>
-              <input name="amount" type="number" step="0.01" min="0" placeholder="50"></div>
-              <div><label>Evidence photo (dispatcher message)</label><input type="file" name="photo" accept="image/*"></div>
-              <div style="margin-top:6px"><button class="btn small secondary" type="submit">Claim detention</button></div>
-            </form>
-            <% if (isAdmin && l.detention_status === 'pending') { %>
-            <div style="margin-top:8px">
-              <form class="inline" method="POST" action="/loads/<%= l.id %>/detention-approve"><button class="btn small" type="submit">Approve detention</button></form>
-              <form class="inline" method="POST" action="/loads/<%= l.id %>/detention-reject"><button class="btn small danger" type="submit">Reject</button></form>
-            </div>
-            <% } %>
-          </div>
-        </details>
-      </td>
+      <td class="nowrap"><%= shortDate(l.load_date) %></td>
+      <td class="nowrap"><%= (l.driver_name || '').split(' ')[0] %></td>
+      <td><%= l.truck_number || l.driver_truck || '' %></td>
+      <td class="nowrap"><b><%= l.container_no || '\u2014' %></b></td>
+      <td class="nowrap"><%= l.pickup || '' %> &rarr; <%= l.delivery || '' %></td>
+      <td class="stc <%= l.status %>"><%= l.status === 'confirmed' ? 'Confirmed' : 'Pending' %></td>
+      <td><%= reasons.join(' \u00b7 ') %></td>
+      <td class="num"><b><%= money(loadTotal(l)) %></b></td>
+      <td><button type="button" class="btn small secondary" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || '' %>">View</button></td>
+      <td class="nowrap"><% if (isAdmin) { %><button type="button" class="btn small cfm-edit" data-edit-open="<%= l.id %>" data-edit-container="<%= l.container_no || '' %>">EDIT</button><% } %><% if (isAdmin && l.status === 'pending') { %> <form class="inline" method="POST" action="/loads/<%= l.id %>/confirm"><button class="btn small cfm-confirm" type="submit">CONFIRM</button></form><% } %><% if (isAdmin || l.status === 'pending') { %> <a class="btn small danger" href="/loads/<%= l.id %>/delete-form">DELETE</a><% } %></td>
     </tr>
     <% }) %>
   </table></div>
@@ -424,13 +359,137 @@
     </div>
     <% }) %>
   </div>
+
+  <% } %>
+  <style>
+    /* Compact loads list + View pane (Dec 5, 2026, Eric's Excel
+       layout): the list row is ONE line \u2014 date, driver, truck,
+       container, route, status, reason, amount, View, CFM. All
+       detail (evidence, history, step actions) lives in the View
+       pane docked on the right; nothing navigates away. */
+    .loads-compact td { vertical-align: middle; }
+    .loads-compact .nowrap { white-space: nowrap; }
+    .loads-compact td.stc { font-weight: 700; text-align: center; }
+    .loads-compact td.stc.pending { background: #fdf0e4; color: #9a4a00; }
+    .loads-compact td.stc.confirmed { background: #e6f4ea; color: #1a7f37; }
+    .cfm-edit { background: #f5b921; color: #222; border-color: #d99a06; }
+    .cfm-confirm { background: #2563eb; color: #fff; border-color: #1d4ed8; }
+    .view-pane { position: fixed; top: var(--topbar-h, 94px); right: max(0px, calc((100vw - 1820px) / 2)); width: 540px; max-width: 94vw; height: calc(100vh - var(--topbar-h, 94px)); overflow-y: auto; background: #fff; border-left: 1.5px solid #b9c8d8; box-shadow: -6px 0 24px rgba(15,42,74,.18); z-index: 79; padding: 14px 16px 20px; box-sizing: border-box; transition: right .25s ease; }
+    .view-pane[hidden] { display: none; }
+    body.view-open .shell { max-width: 1820px; padding-right: 540px; box-sizing: border-box; }
+    body.view-open.panel-open .shell { max-width: 2220px; padding-right: 940px; }
+    body.view-open.panel-open .edit-panel { right: max(0px, calc((100vw - 2220px) / 2)); }
+    body.panel-open .view-pane { right: calc(max(0px, calc((100vw - 2220px) / 2)) + 400px); }
+    .view-pane-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; margin-bottom: 10px; }
+    .view-pane-title { font-size: 16px; font-weight: 700; }
+    .view-pane-body[hidden] { display: none; }
+    .view-pane h4 { margin: 16px 0 6px; }
+    @media print { .view-pane { display: none !important; } }
+  </style>
+  <div class="view-pane" id="view-pane" hidden>
+    <div class="view-pane-head">
+      <span class="view-pane-title" id="view-pane-title">Load</span>
+      <button type="button" class="btn small secondary edit-panel-close" id="view-pane-close" aria-label="Close view pane">&times;</button>
+    </div>
+    <% loads.forEach(function(l){ var ev = (typeof evidence !== 'undefined' && evidence) ? evidence[l.id] : null; %>
+    <div class="view-pane-body" data-view-panel="<%= l.id %>" hidden>
+      <p style="margin-top:0"><span class="badge <%= l.status %>"><%= l.status === 'confirmed' ? 'Confirmed' : 'Pending' %></span>
+        <span class="badge progress"><%= PROGRESS_LABELS[l.progress] || l.progress %></span>
+        <% if (l.confirmed_without_tickets) { %><span class="badge flag">\uac80\uc99d \ubbf8\uc644</span><% } %>
+        <% if (l.yard_drop) { %><span class="badge warn">At yard<%= l.yard_drop_on ? ' since ' + fmtDate(l.yard_drop_on) : '' %></span><% } %>
+        <% if (l.evidence_waived) { %><span class="badge warn">\uc99d\uac70 \uc5c6\uc774 \uc644\ub8cc<%= l.evidence_waived_on ? ' \u00b7 ' + fmtDate(l.evidence_waived_on) : '' %></span><% } %></p>
+      <table>
+        <tr><th>Date</th><td><%= fmtDate(l.load_date) %></td><th>Driver</th><td><%= l.driver_name %> \u00b7 #<%= l.truck_number || l.driver_truck || '' %></td></tr>
+        <tr><th>Route</th><td colspan="3"><%= l.pickup || '' %> &rarr; <%= l.delivery || '' %><% if (l.appointment) { %> \u00b7 Appt <%= new Date(l.appointment).toLocaleString() %><% } %></td></tr>
+        <tr><th>Container</th><td><%= l.container_no || '\u2014' %><% if (l.bol_ref) { %> \u00b7 BOL <%= l.bol_ref %><% } %></td><th>PINs</th><td>Load <%= l.load_pin || '\u2014' %> \u00b7 Empty <%= l.empty_pin || '\u2014' %></td></tr>
+        <tr><th>Empty</th><td><%= l.empty_container || '\u2014' %></td><th>Job</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Standard \u2014 Empty in \u00b7 Load out' : (l.job_type === 'in_out_empty' ? 'Load in \u00b7 Empty out' : 'Load in \u00b7 Load out') %></td></tr>
+        <tr><th>Checks</th><td>Dispatch <%= l.dispatch_ok ? '\u2713' : '\u2014' %> \u00b7 Tickets <%= l.tickets_ok ? '\u2713' : '\u2014' %></td><th>Miles</th><td><%= l.miles %><% var lane2 = laneFor(l.delivery); if (lane2 && lane2.gallons) { %> \u00b7 Std <%= lane2.gallons %> gal<% } %></td></tr>
+        <% if (l.delivered_on || l.returned_on) { %><tr><th>Actual</th><td colspan="3"><% if (l.delivered_on) { %>Delivered <%= fmtDate(l.delivered_on) %><% } %><% if (l.returned_on) { %> \u00b7 Returned <%= fmtDate(l.returned_on) %><% } %></td></tr><% } %>
+        <% if (l.notes) { %><tr><th>Notes</th><td colspan="3"><%= l.notes %></td></tr><% } %>
+        <% if (l.confirm_memo) { %><tr><th>Confirm memo</th><td colspan="3"><%= l.confirm_memo %></td></tr><% } %>
+      </table>
+      <p><b><%= money(loadTotal(l)) %></b> <span class="notice">Rate <%= money(l.rate) %> \u00b7 Return <%= money(l.return_fee) %> \u00b7 Prepull <%= money(l.prepull) %> \u00b7 Yard <%= money(l.yard_fee || 0) %> \u00b7 Reefer <%= money(l.reefer) %> \u00b7 Detention <%= money(l.detention) %><% if (l.detention_status === 'pending') { %> (pending)<% } %> \u00b7 O/W <%= money(l.overweight) %> \u00b7 FSC <%= money(l.fsc) %></span></p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <% if (isAdmin) { %><button type="button" class="btn small cfm-edit" data-edit-open="<%= l.id %>" data-edit-container="<%= l.container_no || '' %>">EDIT</button><% } %>
+        <% if (isAdmin && l.status === 'pending' && !l.dispatch_ok) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/approve-dispatch"><button class="btn small" type="submit">Approve dispatch</button></form><% } %>
+        <% if (isAdmin && l.status === 'pending' && l.dispatch_ok && !l.tickets_ok) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/approve-tickets"><button class="btn small secondary" type="submit">Approve tickets</button></form><% } %>
+        <% if (l.progress !== 'returned' && (isAdmin || scopedDriverId === l.driver_id)) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/progress"><button class="btn small secondary" type="submit">Next step</button></form><% } %>
+        <% if (l.progress === 'delivered' && !l.yard_drop && l.container_no && (isAdmin || scopedDriverId === l.driver_id)) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/yard-drop"><button class="btn small secondary" type="submit">Drop at yard</button></form><% } %>
+        <% if (isAdmin && l.yard_drop) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/yard-undrop"><button class="btn small secondary" type="submit">Undo yard drop</button></form><% } %>
+        <% if (isAdmin && l.evidence_waived) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/unwaive-evidence"><button class="btn small secondary" type="submit">\ucde8\uc18c</button></form><% } %>
+        <% if (isAdmin || l.status === 'pending') { %><a class="btn small danger" href="/loads/<%= l.id %>/delete-form">DELETE</a><% } %>
+      </div>
+      <h4>Evidence</h4>
+          <div style="min-width:280px;margin-top:8px;text-align:left">
+            <% if (ev && ev.items.length) { %>
+            <ul class="check-list">
+              <% ev.items.forEach(function(it){ %>
+              <li><a href="/loads/evidence/<%= it.id %>/photo" target="_blank"><%= it.stage === 'load_out' ? 'Load-out ticket' : it.stage === 'pod' ? 'POD' : it.stage === 'empty_in' ? 'Empty-in ticket' : it.stage === 'detention' ? 'Detention evidence' : 'Other' %></a>
+                <span class="notice"><%= new Date(it.created_at).toLocaleString() %></span>
+                <% if (it.extracted && it.extracted.cargo_wt) { %><br><span class="notice">CARGO <%= Math.round(it.extracted.cargo_wt).toLocaleString() %> lb<% if (it.extracted.ow_limit) { %> / limit <%= it.extracted.ow_limit.toLocaleString() %> lb<% } %><% if (it.extracted.overweight) { %> · <b>O/W over</b><% } %></span><% } %>
+                <% if (isAdmin) { %><br>
+                <form class="inline" method="POST" action="/loads/evidence/<%= it.id %>/stage">
+                  <select name="stage">
+                    <% if (it.stage === 'dispatch') { %><option value="dispatch" selected>Dispatch capture</option><% } %>
+                    <option value="load_out" <%= it.stage === 'load_out' ? 'selected' : '' %>>Load out EIR</option>
+                    <option value="load_in" <%= it.stage === 'load_in' ? 'selected' : '' %>>Load in EIR</option>
+                    <option value="empty_in" <%= it.stage === 'empty_in' ? 'selected' : '' %>>Empty in EIR</option>
+                    <option value="empty_out" <%= it.stage === 'empty_out' ? 'selected' : '' %>>Empty out EIR</option>
+                    <option value="pod" <%= it.stage === 'pod' ? 'selected' : '' %>>POD</option>
+                    <option value="empty_return" <%= it.stage === 'empty_return' ? 'selected' : '' %>>Empty return</option>
+                    <option value="detention" <%= it.stage === 'detention' ? 'selected' : '' %>>Detention evidence</option>
+                    <option value="other" <%= it.stage === 'other' ? 'selected' : '' %>>Other</option>
+                  </select>
+                  <button class="btn small secondary" type="submit">Save</button>
+                </form>
+                <a class="btn small danger" href="/loads/evidence/<%= it.id %>/delete-form">Delete</a><% } %>
+              </li>
+              <% }) %>
+            </ul>
+            <% } else { %><p class="notice">No evidence yet.</p><% } %>
+            <form method="POST" action="/loads/<%= l.id %>/evidence" enctype="multipart/form-data" style="margin-top:8px">
+              <div><label>Type</label><select name="stage">
+                <option value="load_out">Load out EIR</option>
+                <option value="pod">POD</option>
+                <option value="empty_in">Empty in EIR</option>
+                <option value="other">Other</option>
+              </select></div>
+              <div><label>Photo</label><input type="file" name="photo" accept="image/*" required></div>
+              <div style="margin-top:6px"><button class="btn small" type="submit">Upload</button></div>
+            </form>
+            <form method="POST" action="/loads/<%= l.id %>/detention" enctype="multipart/form-data" style="margin-top:10px">
+              <div><label>Detention claim ($) — based on the dispatcher's confirmation message</label>
+              <input name="amount" type="number" step="0.01" min="0" placeholder="50"></div>
+              <div><label>Evidence photo (dispatcher message)</label><input type="file" name="photo" accept="image/*"></div>
+              <div style="margin-top:6px"><button class="btn small secondary" type="submit">Claim detention</button></div>
+            </form>
+            <% if (isAdmin && l.detention_status === 'pending') { %>
+            <div style="margin-top:8px">
+              <form class="inline" method="POST" action="/loads/<%= l.id %>/detention-approve"><button class="btn small" type="submit">Approve detention</button></form>
+              <form class="inline" method="POST" action="/loads/<%= l.id %>/detention-reject"><button class="btn small danger" type="submit">Reject</button></form>
+            </div>
+            <% } %>
+
+      <h4>History</h4>
+      <% var chs = (typeof changesByLoad !== 'undefined' && changesByLoad) ? (changesByLoad[l.id] || []) : []; %>
+      <% if (chs.length) { %><ul class="check-list">
+        <% chs.forEach(function(c){ %><li><span class="notice"><%= new Date(c.created_at).toLocaleString() %></span> <b><%= c.field %></b>: <%= c.old_value || '\u2014' %> &rarr; <%= c.new_value || '\u2014' %><% if (c.changed_by) { %> <span class="notice">by <%= c.changed_by %></span><% } %></li><% }) %>
+      </ul><% } else { %><p class="notice">No recorded changes yet.</p><% } %>
+    </div>
+    <% }) %>
+  </div>
   <script>
   (function(){
+    // Unified pane script (Dec 5, 2026): sits AFTER all pane markup \u2014
+    // a script that runs before its pane exists never binds (the fuel
+    // View bug). Edit = pane 2, View = pane 1; Esc closes edit first.
     var panel = document.getElementById('edit-panel');
-    if (!panel) return;
+    var vPane = document.getElementById('view-pane');
+    if (!panel && !vPane) return;
     var title = document.getElementById('edit-panel-title');
-    var bodies = panel.querySelectorAll('[data-edit-panel]');
-    function show(id, container) {
+    var bodies = panel ? panel.querySelectorAll('[data-edit-panel]') : [];
+    function showEdit(id, container) {
+      if (!panel) return;
       for (var i = 0; i < bodies.length; i++) {
         bodies[i].hidden = String(bodies[i].getAttribute('data-edit-panel')) !== String(id);
       }
@@ -439,19 +498,44 @@
       document.body.classList.add('panel-open');
       panel.scrollTop = 0;
     }
-    function hide() { panel.hidden = true; document.body.classList.remove('panel-open'); }
+    function hideEdit() { if (panel) { panel.hidden = true; document.body.classList.remove('panel-open'); } }
     var closeBtn = document.getElementById('edit-panel-close');
-    if (closeBtn) closeBtn.addEventListener('click', hide);
-    document.addEventListener('keydown', function(e){ if (e.key === 'Escape') hide(); });
-    var btns = document.querySelectorAll('[data-edit-open]');
-    for (var j = 0; j < btns.length; j++) {
-      btns[j].addEventListener('click', function(){
-        show(this.getAttribute('data-edit-open'), this.getAttribute('data-edit-container'));
+    if (closeBtn) closeBtn.addEventListener('click', hideEdit);
+    var ebtns = document.querySelectorAll('[data-edit-open]');
+    for (var j = 0; j < ebtns.length; j++) {
+      ebtns[j].addEventListener('click', function(){
+        showEdit(this.getAttribute('data-edit-open'), this.getAttribute('data-edit-container'));
       });
     }
+    if (vPane) {
+      var vTitle = document.getElementById('view-pane-title');
+      var vBodies = vPane.querySelectorAll('[data-view-panel]');
+      function showView(id, label) {
+        for (var i = 0; i < vBodies.length; i++) {
+          vBodies[i].hidden = String(vBodies[i].getAttribute('data-view-panel')) !== String(id);
+        }
+        if (vTitle) vTitle.textContent = label || 'Load';
+        vPane.hidden = false;
+        document.body.classList.add('view-open');
+        vPane.scrollTop = 0;
+      }
+      function hideView() { vPane.hidden = true; document.body.classList.remove('view-open'); hideEdit(); }
+      var vClose = document.getElementById('view-pane-close');
+      if (vClose) vClose.addEventListener('click', hideView);
+      var vbtns = document.querySelectorAll('[data-view-open]');
+      for (var k = 0; k < vbtns.length; k++) {
+        vbtns[k].addEventListener('click', function(){
+          showView(this.getAttribute('data-view-open'), this.getAttribute('data-view-label'));
+        });
+      }
+    }
+    document.addEventListener('keydown', function(e){
+      if (e.key !== 'Escape') return;
+      if (panel && !panel.hidden) hideEdit();
+      else if (vPane && !vPane.hidden) { vPane.hidden = true; document.body.classList.remove('view-open'); }
+    });
   })();
   </script>
-  <% } %>
   <% } %>
   <% if (!loads.length) { %><p class="notice"><%= mode === 'week' ? 'No loads this week.' : 'No loads found.' %></p><% } %>
   <p class="notice">Only <b>confirmed</b> loads count in settlement.</p>
