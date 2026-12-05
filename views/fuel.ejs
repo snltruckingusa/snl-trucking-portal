@@ -32,33 +32,10 @@
   var myTruck = ''; drivers.forEach(function(d){ if (String(d.id) === String(scopedDriverId)) myTruck = String(d.truck_number || '').replace(/^#/, ''); });
 %>
 <%- include('partials/header', { title: 'Fuel' }) %>
-<h1>Fuel</h1><% if (mode === 'list') { %>
+<h1>Fuel</h1>
+<p><a class="btn" href="/fuel/new">+ Add fuel</a></p><% if (mode === 'list') { %>
 <p class="notice">TCS $/gal = <b>Total $ / gallons</b> — calculated automatically when you save. Enter the Total $ exactly as paid; it is stored as-is.</p>
 
-<div class="card">
-  <h2>Add fuel</h2>
-  <form method="POST" action="/fuel">
-    <div class="form-row">
-      <div><label>Date</label><input type="date" name="fuel_date" required value="<%= fmtDate(new Date()) %>"></div>
-      <% if (isAdmin) { %>
-      <div><label>Driver</label><select name="driver_id" id="fuel-driver" required>
-        <option value="" selected>-- Select driver --</option>
-        <% drivers.forEach(function(d){ %><option value="<%= d.id %>" data-truck="<%= String(d.truck_number || '').replace(/^#/, '') %>"><%= d.name %> (#<%= d.truck_number || '' %>)</option><% }) %>
-      </select></div>
-      <% } else { %>
-      <input type="hidden" name="driver_id" value="<%= scopedDriverId %>">
-      <% } %>
-      <div><label>Truck</label><select name="truck_number" id="fuel-truck"<% if (isAdmin) { %> required<% } %>>
-        <% if (isAdmin) { %><option value="" selected>-- Select truck # --</option><% } %>
-        <% (typeof trucks !== 'undefined' ? trucks : []).forEach(function(t){ %><option value="<%= t %>" <%= t === myTruck ? 'selected' : '' %>>#<%= t %></option><% }) %>
-      </select></div>
-      <div><label>Total $</label><input name="cost" id="fuel-cost" type="number" step="0.01" inputmode="decimal" required placeholder="349.90"></div>
-      <div><label>Gallons</label><input name="gallons" id="fuel-gallons" type="number" step="0.01" required placeholder="100"></div>
-      <div><label>TCS $/gal (auto)</label><input id="fuel-tcs" type="text" readonly tabindex="-1" placeholder="—"></div>
-    </div>
-    <div style="margin-top:12px"><button type="submit">Save fuel</button></div>
-  </form>
-</div>
 <% } %>
 <% if (mode === 'dashboard') { %>
 <div class="card">
@@ -130,29 +107,21 @@
 
 <p class="notice">TCS $/gal = <b>Total $ / gallons</b> — calculated automatically when you save. Enter the Total $ exactly as paid; it is stored as-is.</p>
 
+
 <div class="card">
-  <h2>Add fuel</h2>
-  <form method="POST" action="/fuel">
-    <div class="form-row">
-      <div><label>Date</label><input type="date" name="fuel_date" required value="<%= fmtDate(new Date()) %>"></div>
-      <% if (isAdmin) { %>
-      <div><label>Driver</label><select name="driver_id" id="fuel-driver" required>
-        <option value="" selected>-- Select driver --</option>
-        <% drivers.forEach(function(d){ %><option value="<%= d.id %>" data-truck="<%= String(d.truck_number || '').replace(/^#/, '') %>"><%= d.name %> (#<%= d.truck_number || '' %>)</option><% }) %>
-      </select></div>
-      <% } else { %>
-      <input type="hidden" name="driver_id" value="<%= scopedDriverId %>">
-      <% } %>
-      <div><label>Truck</label><select name="truck_number" id="fuel-truck"<% if (isAdmin) { %> required<% } %>>
-        <% if (isAdmin) { %><option value="" selected>-- Select truck # --</option><% } %>
-        <% (typeof trucks !== 'undefined' ? trucks : []).forEach(function(t){ %><option value="<%= t %>" <%= t === myTruck ? 'selected' : '' %>>#<%= t %></option><% }) %>
-      </select></div>
-      <div><label>Total $</label><input name="cost" id="fuel-cost" type="number" step="0.01" inputmode="decimal" required placeholder="349.90"></div>
-      <div><label>Gallons</label><input name="gallons" id="fuel-gallons" type="number" step="0.01" required placeholder="100"></div>
-      <div><label>TCS $/gal (auto)</label><input id="fuel-tcs" type="text" readonly tabindex="-1" placeholder="—"></div>
-    </div>
-    <div style="margin-top:12px"><button type="submit">Save fuel</button></div>
-  </form>
+  <h2>By week — recent weeks</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Week</th><th class="num">Gallons</th><th class="num">Cost</th><th></th></tr>
+    <% weekHistory.forEach(function (w) { %>
+    <tr<% if (w.weekISO === weekISO) { %> style="background:#fdf0e4"<% } %>>
+      <td><b><%= w.weekISO %> ~ <%= w.weekEndISO %></b><% if (w.weekISO === weekISO) { %> (viewing)<% } %></td>
+      <td class="num"><%= w.gallons.toFixed(2) %></td>
+      <td class="num"><%= money(w.cost) %></td>
+      <td class="num"><a href="/fuel?week=<%= w.weekISO %>&view=<%= viewMode %>">View →</a></td>
+    </tr>
+    <% }) %>
+  </table></div>
+  <p class="notice">Total fuel per week, newest first. Open a week to see its drivers and entries.</p>
 </div>
 
 <div class="card">
@@ -229,35 +198,4 @@
 </div>
 <% } %>
 
-<script>
-(function(){
-  var ds = document.getElementById('fuel-driver'), ts = document.getElementById('fuel-truck');
-  if (ds && ts) {
-    // Picking a driver pre-fills that driver's current truck (the form
-    // default); clearing back to the placeholder clears the truck too.
-    // The truck can still be changed by hand before saving.
-    function sync(){
-      var o = ds.options[ds.selectedIndex];
-      var t = o ? o.getAttribute('data-truck') : '';
-      if (!t) { ts.selectedIndex = 0; return; }
-      for (var i = 0; i < ts.options.length; i++) { if (ts.options[i].value === t) { ts.selectedIndex = i; break; } }
-    }
-    ds.addEventListener('change', sync); sync();
-  }
-  // Live TCS $/gal preview: Total $ / Gallons, rounded the same way
-  // the server stores it (4 decimals). Display only — the server
-  // recomputes and stores the value on save.
-  var costEl = document.getElementById('fuel-cost'),
-      galEl = document.getElementById('fuel-gallons'),
-      tcsEl = document.getElementById('fuel-tcs');
-  function upd(){
-    if (!tcsEl) return;
-    var c = parseFloat(costEl && costEl.value), g = parseFloat(galEl && galEl.value);
-    tcsEl.value = (c > 0 && g > 0) ? (Math.round((c / g) * 10000) / 10000).toFixed(4) : '';
-  }
-  if (costEl) costEl.addEventListener('input', upd);
-  if (galEl) galEl.addEventListener('input', upd);
-  upd();
-})();
-</script>
 <%- include('partials/footer') %>
