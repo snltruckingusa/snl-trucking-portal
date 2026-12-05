@@ -1,0 +1,24 @@
+<%- include('partials/header', { title: 'Confirm load' }) %>
+<h1>Confirm load — terminal tickets incomplete</h1>
+<div class="card">
+  <p>
+    <b><%= fmtDate(load.load_date) %></b> · <%= load.driver_name %> ·
+    <%= load.pickup || '' %> → <%= load.delivery || '' %> ·
+    <b><%= money(loadTotal(load)) %></b> · <%= load.miles %> mi ·
+    <span class="badge <%= load.status %>"><%= load.status === 'confirmed' ? 'Confirmed' : 'Pending' %></span>
+  </p>
+  <% if (needsPod) { %><p>The POD (signed delivery order) is on file ✓ — that is the one document a confirmation requires.</p><% } else { %><p>This job type (Load in · Empty out) has no delivery step and no POD — its terminal tickets are its whole paper trail.</p><% } %>
+  <p>These terminal tickets are <b>not</b> on file: <b><%= missingLabels.join(' + ') %></b>.
+  Terminal tickets are optional, but confirming without them marks this load
+  <span class="badge flag">검증 미완</span> (verification incomplete) in the loads list — the mark stays on the record, next to the memo below.</p>
+  <p>Write why you are confirming anyway — one short line. The memo is stored on the load and in its change log, permanently.</p>
+  <form method="POST" action="/loads/<%= load.id %>/confirm">
+    <div><label>Reason memo (required)</label>
+      <input name="confirm_memo" required style="width:100%" placeholder="예: 노티켓 — 리턴 확인됨"></div>
+    <div style="margin-top:8px">
+      <button class="btn" type="submit">Confirm with memo</button>
+      <a class="btn secondary" href="/loads">Cancel</a>
+    </div>
+  </form>
+</div>
+<%- include('partials/footer') %>
