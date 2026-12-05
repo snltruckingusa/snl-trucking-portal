@@ -238,6 +238,7 @@
   <% } %>
   <% var shortDate = function(d){ if (!d) return ''; var x = (d instanceof Date) ? d : new Date(String(d).slice(0, 10) + 'T00:00:00'); return (x.getMonth() + 1) + '/' + x.getDate() + '/' + x.getFullYear(); }; %>
   <div class="table-wrap" style="margin-top:12px"><table class="loads-compact">
+    <colgroup><col style="width:84px"><col style="width:72px"><col style="width:50px"><col style="width:118px"><col style="width:172px"><col style="width:92px"><col><col style="width:92px"><col style="width:60px"><col style="width:224px"></colgroup>
     <tr><th>Date</th><th>Driver</th><th>Truck#</th><th>CTN# / BOL</th><th>Pickup &rarr; Delivery</th><th>Status</th><th>Reason</th><th class="num">Amount</th><th>View</th><th>CFM</th></tr>
     <% loads.forEach(function(l){ var ev = (typeof evidence !== 'undefined' && evidence) ? evidence[l.id] : null;
        var reasons = [];
@@ -255,7 +256,7 @@
          if (l.progress === 'delivered' && !l.yard_drop) reasons.push('Return pending');
          if (l.detention_status === 'pending') reasons.push('Detention review');
        }
-       if (l.confirmed_without_tickets) reasons.push(l.confirm_memo ? ('No ticket \u2014 ' + l.confirm_memo) : '\uac80\uc99d \ubbf8\uc644');
+       if (l.confirmed_without_tickets) reasons.push(l.confirm_memo ? l.confirm_memo : 'No ticket');
        if (l.evidence_waived) reasons.push('Closed w/o evidence');
        if (l.yard_drop) reasons.push('At yard' + (l.yard_drop_on ? ' \u00b7 ' + fmtDate(l.yard_drop_on) : ''));
        if (ev && ev.ow) reasons.push('Ticket O/W over');
@@ -274,7 +275,7 @@
       <td class="nowrap"><b><%= l.container_no || '\u2014' %></b></td>
       <td class="nowrap"><%= l.pickup || '' %> &rarr; <%= l.delivery || '' %></td>
       <td class="stc <%= l.status %>"><%= l.status === 'confirmed' ? 'Confirmed' : 'Pending' %></td>
-      <td><%= reasons.join(' \u00b7 ') %></td>
+      <td><%= l.status === 'pending' ? reasons.join(' \u00b7 ') : '' %></td>
       <td class="num"><b><%= money(loadTotal(l)) %></b></td>
       <td><button type="button" class="btn small secondary" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || '' %>">View</button></td>
       <td class="nowrap"><% if (isAdmin) { %><button type="button" class="btn small cfm-edit" data-edit-open="<%= l.id %>" data-edit-container="<%= l.container_no || '' %>">EDIT</button><% } %><% if (isAdmin && l.status === 'pending') { %> <form class="inline" method="POST" action="/loads/<%= l.id %>/confirm"><button class="btn small cfm-confirm" type="submit">CONFIRM</button></form><% } %><% if (isAdmin || l.status === 'pending') { %> <a class="btn small danger" href="/loads/<%= l.id %>/delete-form">DELETE</a><% } %></td>
@@ -367,7 +368,9 @@
        container, route, status, reason, amount, View, CFM. All
        detail (evidence, history, step actions) lives in the View
        pane docked on the right; nothing navigates away. */
-    .loads-compact td { vertical-align: middle; }
+    .loads-compact { width: 100%; table-layout: fixed; font-size: 13px; }
+    .loads-compact td, .loads-compact th { padding: 6px 8px; }
+    .loads-compact td { vertical-align: middle; overflow-wrap: break-word; }
     .loads-compact .nowrap { white-space: nowrap; }
     .loads-compact td.stc { font-weight: 700; text-align: center; }
     .loads-compact td.stc.pending { background: #fdf0e4; color: #9a4a00; }
@@ -391,8 +394,9 @@
       <span class="view-pane-title" id="view-pane-title">Load</span>
       <button type="button" class="btn small secondary edit-panel-close" id="view-pane-close" aria-label="Close view pane">&times;</button>
     </div>
+    <p class="notice" id="view-pane-empty" hidden>Story could not be loaded for this load.</p>
     <% loads.forEach(function(l){ var ev = (typeof evidence !== 'undefined' && evidence) ? evidence[l.id] : null; %>
-    <div class="view-pane-body" data-view-panel="<%= l.id %>" hidden>
+    <div class="view-pane-body" id="story-body-<%= l.id %>" data-view-panel="<%= l.id %>" hidden>
       <p style="margin-top:0"><span class="badge <%= l.status %>"><%= l.status === 'confirmed' ? 'Confirmed' : 'Pending' %></span>
         <span class="badge progress"><%= PROGRESS_LABELS[l.progress] || l.progress %></span>
         <% if (l.confirmed_without_tickets) { %><span class="badge flag">\uac80\uc99d \ubbf8\uc644</span><% } %>
@@ -470,11 +474,28 @@
             </div>
             <% } %>
 
-      <h4>History</h4>
-      <% var chs = (typeof changesByLoad !== 'undefined' && changesByLoad) ? (changesByLoad[l.id] || []) : []; %>
-      <% if (chs.length) { %><ul class="check-list">
-        <% chs.forEach(function(c){ %><li><span class="notice"><%= new Date(c.created_at).toLocaleString() %></span> <b><%= c.field %></b>: <%= c.old_value || '\u2014' %> &rarr; <%= c.new_value || '\u2014' %><% if (c.changed_by) { %> <span class="notice">by <%= c.changed_by %></span><% } %></li><% }) %>
-      </ul><% } else { %><p class="notice">No recorded changes yet.</p><% } %>
+    </div>
+      <h4>Story Timeline</h4>
+      <% var evts = [];
+         if (l.created_at) evts.push({ t: l.created_at, label: 'Order registered' });
+         if (ev && ev.items) ev.items.forEach(function(it){
+           var lbl = ({load_out: 'Load-out ticket received', pod: 'POD received', empty_in: 'Empty-in ticket received', dispatch: 'Order captured', detention: 'Detention evidence', other: 'Evidence added'})[it.stage] || 'Evidence added';
+           evts.push({ t: it.created_at, label: lbl });
+         });
+         if (l.yard_drop_on) evts.push({ t: l.yard_drop_on, label: 'Dropped at yard' });
+         if (l.delivered_on) evts.push({ t: l.delivered_on, label: 'Delivered' });
+         if (l.returned_on) evts.push({ t: l.returned_on, label: 'Empty returned' });
+         var chs2 = (typeof changesByLoad !== 'undefined' && changesByLoad && changesByLoad[l.id]) ? changesByLoad[l.id] : [];
+         chs2.forEach(function(c){
+           if (c.field === 'status' && c.new_value === 'confirmed') evts.push({ t: c.created_at, label: 'Confirmed by admin', who: c.changed_by, memo: l.confirm_memo });
+           else if (c.field === 'dispatch_ok' && c.new_value === 'Yes') evts.push({ t: c.created_at, label: 'Dispatch approved', who: c.changed_by });
+           else if (c.field === 'tickets_ok' && c.new_value === 'Yes') evts.push({ t: c.created_at, label: 'Tickets approved', who: c.changed_by });
+           else evts.push({ t: c.created_at, label: 'Edited \u00b7 ' + c.field, detail: (c.old_value || '\u2014') + ' \u2192 ' + (c.new_value || '\u2014'), who: c.changed_by });
+         });
+         evts.sort(function(a, b){ return new Date(a.t) - new Date(b.t); }); %>
+      <% if (evts.length) { %><ol class="story-list" style="margin:4px 0 0; padding-left:18px">
+        <% evts.forEach(function(e){ %><li style="margin:3px 0"><span class="notice"><%= new Date(e.t).toLocaleString() %></span> <b><%= e.label %></b><% if (e.who) { %> <span class="notice">by <%= e.who %></span><% } %><% if (e.detail) { %> <span class="notice"><%= e.detail %></span><% } %><% if (e.memo) { %> <span class="notice">memo: <%= e.memo %></span><% } %></li><% }) %>
+      </ol><% } else { %><p class="notice">No story yet.</p><% } %>
     </div>
     <% }) %>
   </div>
@@ -509,11 +530,13 @@
     }
     if (vPane) {
       var vTitle = document.getElementById('view-pane-title');
-      var vBodies = vPane.querySelectorAll('[data-view-panel]');
       function showView(id, label) {
-        for (var i = 0; i < vBodies.length; i++) {
-          vBodies[i].hidden = String(vBodies[i].getAttribute('data-view-panel')) !== String(id);
-        }
+        var all = document.querySelectorAll('[data-view-panel]');
+        for (var i = 0; i < all.length; i++) all[i].hidden = true;
+        var bodyEl = document.getElementById('story-body-' + id);
+        if (bodyEl) { bodyEl.hidden = false; if (bodyEl.parentNode !== vPane) vPane.appendChild(bodyEl); }
+        var emptyMsg = document.getElementById('view-pane-empty');
+        if (emptyMsg) emptyMsg.hidden = !!bodyEl;
         if (vTitle) vTitle.textContent = label || 'Load';
         vPane.hidden = false;
         document.body.classList.add('view-open');
