@@ -501,7 +501,7 @@
            if (e.editField) { var c = { t: e.t, k: e.k, editField: true, fields: [e.editField], who: e.who, detail: e.detail }; merged.push(c); return; }
            merged.push(e);
          });
-         merged.forEach(function(e){ if (e.editField) { e.label = 'Edited \u00b7 ' + e.fields.join(', '); } });
+         merged.forEach(function(e){ if (e.editField) { var seen = {}; e.label = 'Edited · ' + e.fields.filter(function(f){ if (seen[f]) return false; seen[f] = 1; return true; }).join(', '); } });
          evts = merged; %>
       <% if (evts.length) { %><ol class="story-list" style="margin:4px 0 0; padding-left:18px">
         <% evts.forEach(function(e){ %><li style="margin:3px 0"><span class="notice"><%= new Date(e.t).toLocaleString() %></span> <b><%= e.label %></b><% if (e.who) { %> <span class="notice">by <%= e.who %></span><% } %><% if (e.detail) { %> <span class="notice"><%= e.detail %></span><% } %><% if (e.memo) { %> <span class="notice">memo: <%= e.memo %></span><% } %></li><% }) %>
