@@ -1080,21 +1080,117 @@ router.post('/:id/unwaive-evidence', requireLogin, requireAdmin, async (req, res
   res.redirect(req.get('Referrer') || '/loads');
 });
 
-router.post('/:id/confirm', requireLogin, async (req, res) => {
-  const scope = scopedDriverId(req);
-  if (scope) return res.status(403).send('Only the owner can confirm loads.');
+// Admin direct confirm (Eric, 2026-12-04). The staged buttons above
+// stay the ticket-driven path; this is the owner's own way through.
+// The rules, in order:
+//   1. The POD is the one hard document. A job with a delivery step
+//      (standard / Load in + Load out) cannot be confirmed without
+//      the signed POD on file — no POD, no confirm, the driver goes
+//      back for it. (A Load in + Empty out job has no delivery and
+//      no POD step; its ticket pair is its whole paper trail.)
+//   2. The terminal (EIR) tickets are verification, not a gate. If
+//      the pair for the job type is incomplete, the owner confirms
+//      through the confirm-form page below with a short reason memo;
+//      the memo is stored on the load AND in load_changes, and the
+//      load is marked confirmed_without_tickets — the 검증 미완
+//      (verification incomplete) badge in the list.
+//   3. With complete evidence the Confirm button finishes in one
+//      click: the owner's confirm IS his review, so it completes
+//      both staged approvals at once (the edit form's rule).
+const CONFIRM_TICKET_LABELS = { load_in: 'load-in', load_out: 'load-out', empty_in: 'empty-in', empty_out: 'empty-out' };
+const POD_MISSING_NOTICE = 'Cannot confirm — the POD (signed delivery order) is missing for this load. The POD is required: the driver must get it and upload it before this load can be confirmed.';
+async function confirmEvidence(load) {
+  const jt = load.job_type || 'standard';
+  const need = jt === 'in_out_empty' ? ['load_in', 'empty_out'] : ['load_out', 'empty_in'];
+  const cnt = await query(
+    'SELECT stage, COUNT(*) AS n FROM load_evidence WHERE load_id = $1 AND stage = ANY($2) GROUP BY stage',
+    [load.id, [...need, 'pod']]
+  );
+  const have = {};
+  cnt.rows.forEach(r => { have[r.stage] = parseInt(r.n, 10); });
+  return {
+    needsPod: jt !== 'in_out_empty',
+    hasPod: !!have['pod'],
+    missing: need.filter(s => !have[s]),
+  };
+}
+
+router.post('/:id/confirm', requireLogin, requireAdmin, async (req, res) => {
   const existing = await query('SELECT * FROM loads WHERE id = $1', [req.params.id]);
   if (!existing.rows.length) return res.redirect('/loads');
-  if (scope && existing.rows[0].driver_id !== scope) return res.status(403).send('Forbidden.');
   const load = existing.rows[0];
-  if (!load.dispatch_ok) {
-    return res.redirect('/loads?notice=' + encodeURIComponent('Approve the dispatch first — then the tickets — then confirm.'));
+  if (load.status === 'confirmed') {
+    return res.redirect('/loads?notice=' + encodeURIComponent('That load is already confirmed.'));
   }
-  if (!load.tickets_ok) {
-    return res.redirect('/loads?notice=' + encodeURIComponent('Approve the tickets before confirming — the settlement amounts must come from the tickets.'));
+  const ev = await confirmEvidence(load);
+  if (ev.needsPod && !ev.hasPod) {
+    return res.redirect('/loads?notice=' + encodeURIComponent(POD_MISSING_NOTICE));
   }
-  await query("UPDATE loads SET status = 'confirmed' WHERE id = $1", [req.params.id]);
-  res.redirect('/loads');
+  const finish = async (withoutTickets, memo) => {
+    try {
+      await query(
+        `UPDATE loads SET status = 'confirmed', dispatch_ok = TRUE, tickets_ok = TRUE,
+                confirmed_without_tickets = $2, confirm_memo = $3
+          WHERE id = $1`,
+        [load.id, withoutTickets, memo || null]
+      );
+    } catch (e) {
+      // The marker columns land with this build's schema append,
+      // which deploys first; if they are somehow absent, confirm the
+      // load anyway rather than crash the process (Nov 23 lesson).
+      console.error('confirm marker write failed, confirming without markers:', e.message);
+      await query(
+        "UPDATE loads SET status = 'confirmed', dispatch_ok = TRUE, tickets_ok = TRUE WHERE id = $1",
+        [load.id]
+      );
+    }
+    await query(
+      'INSERT INTO load_changes (load_id, changed_by, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)',
+      [load.id, req.session.user.username, 'status', 'pending', 'confirmed']
+    );
+    if (memo) {
+      await query(
+        'INSERT INTO load_changes (load_id, changed_by, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)',
+        [load.id, req.session.user.username, 'confirm_memo', null, memo]
+      );
+    }
+    res.redirect('/loads');
+  };
+  // Complete evidence: one click finishes it.
+  if (!ev.missing.length) return finish(false, null);
+  // Terminal tickets incomplete: the memo comes from the
+  // confirm-form page; a bare list-button post is sent there.
+  const memo = (req.body.confirm_memo || '').trim();
+  if (!memo) return res.redirect(`/loads/${load.id}/confirm-form`);
+  return finish(true, memo);
+});
+
+// Direct-confirm page (no JS dialog, the delete-form pattern): shown
+// when the terminal tickets are incomplete — the owner writes WHY he
+// is confirming anyway, and the memo stays on the record.
+router.get('/:id/confirm-form', requireLogin, requireAdmin, async (req, res) => {
+  const r = await query(
+    `SELECT l.*, d.name AS driver_name FROM loads l JOIN drivers d ON d.id = l.driver_id WHERE l.id = $1`,
+    [req.params.id]
+  );
+  if (!r.rows.length) return res.redirect('/loads');
+  const load = r.rows[0];
+  if (load.status === 'confirmed') {
+    return res.redirect('/loads?notice=' + encodeURIComponent('That load is already confirmed.'));
+  }
+  const ev = await confirmEvidence(load);
+  if (ev.needsPod && !ev.hasPod) {
+    return res.redirect('/loads?notice=' + encodeURIComponent(POD_MISSING_NOTICE));
+  }
+  if (!ev.missing.length) {
+    return res.redirect('/loads?notice=' + encodeURIComponent('All tickets are on file for this load — the Confirm button finishes it in one click.'));
+  }
+  res.render('load-confirm', {
+    load,
+    missingLabels: ev.missing.map(s => CONFIRM_TICKET_LABELS[s]),
+    needsPod: ev.needsPod,
+    isAdmin: isAdmin(req),
+  });
 });
 
 // Delete confirmation page (no JS dialog, so it works everywhere).
