@@ -54,7 +54,7 @@
         </form>
       </td>
       <% } %>
-      <td class="num"><% if (canWrite) { %><a href="/ap/items/<%= it.id %>/edit">Edit →</a><% } %></td>
+      <td class="num"><% if (canWrite) { %><button type="button" class="btn small secondary" data-edit-open="<%= it.id %>" data-edit-container="<%= it.name %>">Edit →</button><% } %></td>
     </tr>
     <% }) %>
     <% if (!upcoming.length) { %><tr><td colspan="<%= canWrite ? 9 : 7 %>" class="notice">No active payables yet. Add the first one below.</td></tr><% } %>
@@ -89,7 +89,76 @@
 <% if (inactive.length) { %>
 <div class="card">
   <h2>Completed / inactive</h2>
-  <p class="notice"><% inactive.forEach(function (it) { %><%= it.name %> (<%= basketLabels[it.basket] %>)<% if (canWrite) { %> — <a href="/ap/items/<%= it.id %>/edit">open</a><% } %> &nbsp; <% }) %></p>
+  <p class="notice"><% inactive.forEach(function (it) { %><%= it.name %> (<%= basketLabels[it.basket] %>)<% if (canWrite) { %> — <button type="button" class="btn small secondary" data-edit-open="<%= it.id %>" data-edit-container="<%= it.name %>">open</button><% } %> &nbsp; <% }) %></p>
 </div>
 <% } %>
+
+  <style>
+    /* Docked edit panel — the one-screen rule (Dec 5, 2026): every
+       Edit opens BESIDE the list on the same screen; the page makes
+       room; nothing navigates away. Same panel as Loads/Fuel. */
+    .edit-panel { position: fixed; top: var(--topbar-h, 94px); right: max(0px, calc((100vw - 1680px) / 2)); width: 400px; max-width: 92vw; height: calc(100vh - var(--topbar-h, 94px)); overflow-y: auto; background: #fff; border-left: 1.5px solid #b9c8d8; box-shadow: -6px 0 24px rgba(15,42,74,.18); z-index: 80; padding: 14px 16px 20px; box-sizing: border-box; }
+    .edit-panel[hidden] { display: none; }
+    body.panel-open .shell { max-width: 1680px; padding-right: 400px; box-sizing: border-box; }
+    .shell { transition: max-width .25s ease, padding-right .25s ease; }
+    .edit-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; margin-bottom: 10px; }
+    .edit-panel-title { font-size: 16px; font-weight: 700; }
+    .edit-panel-close { font-size: 15px; line-height: 1; }
+    .edit-panel-body[hidden] { display: none; }
+    @media print { .edit-panel { display: none !important; } }
+  </style>
+
+  <% if (canWrite) { %>
+  <%
+    var allItems = {};
+    upcoming.forEach(function (it) { allItems[it.id] = it; });
+    groups.forEach(function (g) { (g.company || []).concat(g.recovery || [], g.items || []).forEach(function (it) { allItems[it.id] = it; }); });
+    inactive.forEach(function (it) { allItems[it.id] = it; });
+    var panelItems = Object.keys(allItems).map(function (k) { return allItems[k]; });
+  %>
+  <div class="edit-panel" id="edit-panel" hidden>
+    <div class="edit-panel-head">
+      <span class="edit-panel-title" id="edit-panel-title">Edit payable</span>
+      <button type="button" class="btn small secondary edit-panel-close" id="edit-panel-close" aria-label="Close edit panel">&times;</button>
+    </div>
+    <% panelItems.forEach(function (item) { %>
+    <div class="edit-panel-body" data-edit-panel="<%= item.id %>" hidden>
+      <form method="POST" action="/ap/items/<%= item.id %>/edit" style="text-align:left">
+        <%- include('partials/ap-item-fields', { item: item, drivers: drivers, baskets: baskets, basketLabels: basketLabels, cadences: cadences, methods: methods, showActive: true }) %>
+        <p class="notice" style="margin-top:8px">Next due: <b><%= item.nextDueISO || '\u2014' %></b>. The due date is recomputed only when the cadence / due fields change.</p>
+        <div style="margin-top:10px"><button class="btn small" type="submit">Save</button></div>
+      </form>
+    </div>
+    <% }) %>
+  </div>
+  
+  <script>
+  (function(){
+    var panel = document.getElementById('edit-panel');
+    if (!panel) return;
+    var title = document.getElementById('edit-panel-title');
+    var bodies = panel.querySelectorAll('[data-edit-panel]');
+    function show(id, label) {
+      for (var i = 0; i < bodies.length; i++) {
+        bodies[i].hidden = String(bodies[i].getAttribute('data-edit-panel')) !== String(id);
+      }
+      if (title) title.textContent = label ? ('Edit \u2014 ' + label) : 'Edit';
+      panel.hidden = false;
+      document.body.classList.add('panel-open');
+      panel.scrollTop = 0;
+    }
+    function hide() { panel.hidden = true; document.body.classList.remove('panel-open'); }
+    var closeBtn = document.getElementById('edit-panel-close');
+    if (closeBtn) closeBtn.addEventListener('click', hide);
+    document.addEventListener('keydown', function(e){ if (e.key === 'Escape') hide(); });
+    var btns = document.querySelectorAll('[data-edit-open]');
+    for (var j = 0; j < btns.length; j++) {
+      btns[j].addEventListener('click', function(){
+        show(this.getAttribute('data-edit-open'), this.getAttribute('data-edit-container'));
+      });
+    }
+  })();
+  </script>
+
+  <% } %>
 <%- include('partials/footer') %>
