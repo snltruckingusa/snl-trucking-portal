@@ -39,6 +39,31 @@ router.post('/:id/review', requireLogin, async (req, res) => {
   res.redirect('/maintenance');
 });
 
+router.get('/:id/edit', requireLogin, async (req, res) => {
+  try {
+    const r = await query('SELECT * FROM mechanic_logs WHERE id = $1', [req.params.id]);
+    if (!r.rows.length) return res.status(404).send('Log not found.');
+    res.render('maintenance-edit', { log: r.rows[0], isAdmin: isAdmin(req) });
+  } catch (e) {
+    console.error('maintenance edit GET failed:', e);
+    return res.status(500).send('Edit page failed to load. Please try again.');
+  }
+});
+
+router.post('/:id/edit', requireLogin, async (req, res) => {
+  try {
+    await query(
+      'UPDATE mechanic_logs SET truck_number = $1, log_date = $2, description = $3, cost = $4, mechanic = $5 WHERE id = $6',
+      [(req.body.truck_number || '').trim(), req.body.log_date, (req.body.description || '').trim(),
+       num(req.body.cost), (req.body.mechanic || '').trim() || null, req.params.id]
+    );
+    res.redirect('/maintenance');
+  } catch (e) {
+    console.error('maintenance edit POST failed:', e);
+    res.redirect('/maintenance');
+  }
+});
+
 router.post('/:id/delete', requireLogin, async (req, res) => {
   await query('DELETE FROM mechanic_logs WHERE id = $1', [req.params.id]);
   res.redirect('/maintenance');
