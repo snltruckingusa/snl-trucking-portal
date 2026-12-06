@@ -1,0 +1,73 @@
+<%- include('partials/header', { title: 'Transactions' }) %>
+<h1>Transactions — checklist</h1>
+<% if (notice) { %><div class="card"><p><b><%= notice %></b></p></div><% } %>
+<% if (error) { %><div class="card"><p><%= error %></p></div><% } %>
+
+<div class="card">
+  <h2>Open closings — empty not returned</h2>
+  <p>The closing half of a delivered load waits here until the empty returns.
+     It never expires on its own: close it only with a memo stating the facts
+     (the money then counts in this week, memo on the record).</p>
+  <% if (!open.length) { %><p>None.</p><% } else { %>
+  <table>
+    <tr><th>Delivered</th><th>Driver</th><th>Container</th><th>Delivery</th><th>Closing amount</th><th>Open for</th><th>Close with memo</th></tr>
+    <% for (const t of open) { %>
+    <tr>
+      <td><%= fmtDate(t.txn_date) || fmtDate(t.load_delivered_on) %></td>
+      <td><%= t.driver_name %></td>
+      <td><%= t.container_no || '—' %></td>
+      <td><%= t.delivery || '' %></td>
+      <td><%= money(t.total) %></td>
+      <td><%= t.ageDays %>d</td>
+      <td>
+        <form method="POST" action="/transactions/<%= t.id %>/memo-close">
+          <input name="confirm_memo" required placeholder="Facts — e.g. taken by PierLink O/O 2026-12-04; no empty-in will exist" style="width:260px">
+          <button class="btn" type="submit">Memo-close</button>
+        </form>
+      </td>
+    </tr>
+    <% } %>
+  </table>
+  <% } %>
+</div>
+
+<div class="card">
+  <h2>Unconfirmed transactions</h2>
+  <p>Each piece confirms on its own evidence: a delivery needs the signed POD,
+     a load-out / empty-return piece needs its terminal ticket, a standalone
+     job needs a memo.</p>
+  <% if (!unconfirmed.length) { %><p>None.</p><% } else { %>
+  <table>
+    <tr><th>Date</th><th>Driver</th><th>Container</th><th>Type</th><th>Amount</th><th>Gate</th><th></th><th>Memo (standalone / no-evidence close)</th></tr>
+    <% for (const t of unconfirmed) { %>
+    <tr>
+      <td><%= fmtDate(t.txn_date) %></td>
+      <td><%= t.driver_name %></td>
+      <td><%= t.container_no || '—' %></td>
+      <td><%= t.typeLabel %></td>
+      <td><%= money(t.total) %></td>
+      <td><%= t.gateLabel %></td>
+      <td>
+        <form method="POST" action="/transactions/<%= t.id %>/confirm">
+          <button class="btn" type="submit">Confirm</button>
+        </form>
+      </td>
+      <td>
+        <form method="POST" action="/transactions/<%= t.id %>/memo-close">
+          <input name="confirm_memo" required placeholder="Why — facts, one line" style="width:220px">
+          <button class="btn secondary" type="submit">Memo-close</button>
+        </form>
+      </td>
+    </tr>
+    <% } %>
+  </table>
+  <% } %>
+</div>
+
+<div class="card">
+  <form method="POST" action="/transactions/resync">
+    <button class="btn secondary" type="submit">Resync transactions from loads</button>
+    <span>Rebuilds the transaction layer from the loads/prepulls of the sync era. Safe to re-run — it never duplicates and never un-confirms.</span>
+  </form>
+</div>
+<%- include('partials/footer') %>
