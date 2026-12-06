@@ -5,10 +5,21 @@
     - inPanel: the line's forms, rendered once inside the single
       docked right panel on views/invoice.ejs (same push mechanism
       as the loads edit panel). Same forms, same fields, same POST
-      endpoints — only their home moved. %>
+      endpoints — only their home moved. The body opens with the
+      .line-explain block: the full delivery explanation the table
+      cell no longer carries (Dec 6, 2026). %>
 <% if (typeof inPanel !== 'undefined' && inPanel) { %>
 <div class="edit-panel-body" data-actions-panel="<%= l.id %>" hidden>
   <div style="text-align:left">
+    <%# Explanation block (Eric, 2026-12-06): the table cell now shows
+        only the short form (company · city), so everything the cell
+        used to say — the full stored delivery text, the container,
+        the carried-over note, the empty status — sits at the very
+        top of the panel, above the context line and the forms. %>
+    <div class="line-explain">
+      <div class="line-explain-desc"><%= l.description || l.load_delivery || '' %></div>
+      <div class="line-explain-meta"><% if (typeof carriedOver !== 'undefined' && carriedOver) { %>Carried over · <% } %><% if (l.container_no) { %><%= l.container_no %> · <% } %><%= l.returned ? 'Empty returned' : 'Empty not returned' %></div>
+    </div>
     <div class="notice" style="margin-bottom:8px"><b><%= l.description || l.load_delivery || '' %></b><% if (l.container_no) { %> · <%= l.container_no %><% } %> · Claim <%= money(l.claim) %> · Balance <%= money(l.balanceNow) %></div>
     <form method="POST" action="/invoice/lines/<%= l.id %>/pay">
       <input type="hidden" name="week" value="<%= weekISO %>">
