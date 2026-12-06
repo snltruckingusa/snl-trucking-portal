@@ -1241,8 +1241,19 @@ async function confirmEvidence(load) {
   );
   const have = {};
   cnt.rows.forEach(r => { have[r.stage] = parseInt(r.n, 10); });
+  // Prepull-only records (2026-12-06 print fix): a yard pull-out order
+  // (a standing order type) is finished when the container is on the
+  // yard — there is no delivery step and no POD exists for it by
+  // nature, so the POD gate must not apply. When a load's ONLY money
+  // is the prepull (every delivery component is $0), the owner
+  // confirms through the memo path instead; the missing empty-in
+  // keeps the confirmed_without_tickets (검증 미완) marker. Any load
+  // carrying delivery money still needs its POD — unchanged.
+  const deliveryMoney = num(load.rate) + num(load.return_fee) + num(load.reefer)
+    + num(load.detention) + num(load.overweight) + num(load.fsc) + num(load.yard_fee);
+  const prepullOnly = deliveryMoney === 0 && num(load.prepull) > 0;
   return {
-    needsPod: jt !== 'in_out_empty',
+    needsPod: jt !== 'in_out_empty' && !prepullOnly,
     hasPod: !!have['pod'],
     missing: need.filter(s => !have[s]),
   };
