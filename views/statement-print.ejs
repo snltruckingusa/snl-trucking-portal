@@ -136,7 +136,7 @@
   <tr><td>Revenue</td><td class="num"><%= money(r.revenue) %></td></tr>
   <% if (r.prepullCredit > 0) { %><tr><td>&nbsp;&nbsp;of which prepull work (approved)</td><td class="num"><%= money(r.prepullCredit) %></td></tr><% } %>
   <tr><td>Fuel (<%= r.gallons %> gal)</td><td class="num">− <%= money(r.fuelCost) %></td></tr>
-  <tr><td>Insurance ($100 × <%= r.daysWorked %> days)</td><td class="num">− <%= money(r.insurance) %></td></tr>
+  <tr><td>Insurance ($50 × <%= r.legRows %> leg rows)</td><td class="num">− <%= money(r.insurance) %></td></tr>
   <tr><td>Net</td><td class="num"><%= money(r.net) %></td></tr>
   <tr><td>Your split</td><td class="num"><%= r.splitPct %>%</td></tr>
   <% if (r.weekendApplied) { %><tr><td>Weekend rule</td><td class="num">70% applied (weekend net <%= money(r.weekend.weekendNet) %>)</td></tr><% } %>
