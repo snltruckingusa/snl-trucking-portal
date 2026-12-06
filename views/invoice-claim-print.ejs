@@ -33,6 +33,9 @@
   th, td { padding: 3px 5px; border-bottom: 1px solid #ccc; text-align: left; vertical-align: top; }
   td.num, th.num { text-align: right; }
   tr.pending-leg td { color: #8a6d00; background: #fff8e1; }
+  tr.excluded-leg td { color: #888; background: #f4f4f4; }
+  tr.excluded-leg td.num { text-decoration: line-through; }
+  .badge-excl { display: inline-block; background: #eee; border: 1px solid #bbb; border-radius: 3px; padding: 0 4px; font-size: 9px; }
   tr.totals-row td { font-weight: 700; border-top: 2px solid #999; }
   .badge-warn { display: inline-block; background: #fff3cd; border: 1px solid #e0c36a; border-radius: 3px; padding: 0 4px; font-size: 9px; }
   .notice { color: #555; }
@@ -120,7 +123,22 @@
   <table class="legs">
     <tr><th>Date</th><th>Container / Delivery</th><th>Leg</th><th class="num">Rate</th><th class="num">Return</th><th class="num">P/P</th><th class="num">Reefer</th><th class="num">Detention</th><th class="num">O/W</th><th class="num">Fuel</th><th class="num">Insurance</th><th class="num">Total</th></tr>
     <% b.rows.forEach(function (r) { %>
-    <% if (r.pending) { %>
+    <% if (r.excluded) { %>
+    <tr class="excluded-leg">
+      <td><%= fmtDate(r.dateISO) %></td>
+      <td><%= r.container || '' %><% if (r.description) { %> · <%= r.description %><% } %><br><span class="badge-excl">Excluded from claim — <%= r.excludeMemo %></span></td>
+      <td><% if (r.leg === 1) { %>Leg 1<br><span class="notice">Pickup → Delivery</span><% } else { %>Leg 2<br><span class="notice">Delivery → Return</span><% } %></td>
+      <td class="num"><%= money(r.rate) %></td>
+      <td class="num"><%= money(r.returnFee) %></td>
+      <td class="num"><%= money(r.prepull) %></td>
+      <td class="num"><%= money(r.reefer) %></td>
+      <td class="num"><%= money(r.detention) %></td>
+      <td class="num"><%= money(r.overweight) %></td>
+      <td class="num"><%= money(r.fsc) %></td>
+      <td class="num"><%= money(r.insurance) %></td>
+      <td class="num"><b><%= money(r.claim) %></b></td>
+    </tr>
+    <% } else if (r.pending) { %>
     <tr class="pending-leg">
       <td><%= fmtDate(r.dateISO) %></td>
       <td><%= r.container || '' %> · <%= r.description || '' %><br><span class="badge-warn">Empty not returned — not claimed yet</span></td>
