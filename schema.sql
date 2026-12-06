@@ -962,3 +962,18 @@ CREATE INDEX IF NOT EXISTS transactions_open_idx
   ON transactions (status, confirm_state);
 
 ALTER TABLE invoice_lines ADD COLUMN IF NOT EXISTS manually_edited BOOLEAN NOT NULL DEFAULT FALSE;
+
+
+-- Claim-leg exclusion (2026-12-06): one leg of a claim line can be
+-- excluded from the PierLink claim with a required reason memo —
+-- e.g. a return leg PierLink already paid in an earlier statement
+-- cycle (SEKU1941632 leg 2, wk 2026-11-29). The leg stays visible
+-- on the claim list, marked with its reason, and counts $0 in every
+-- claim total; the line's amounts are never altered, so restoring
+-- the leg restores it exactly. Legs are computed from the single
+-- invoice_lines row (lineLegs), so the flags live on the line.
+-- Append to the END of schema.sql, after the manually_edited ALTER.
+ALTER TABLE invoice_lines ADD COLUMN IF NOT EXISTS leg1_excluded BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE invoice_lines ADD COLUMN IF NOT EXISTS leg1_exclude_memo TEXT;
+ALTER TABLE invoice_lines ADD COLUMN IF NOT EXISTS leg2_excluded BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE invoice_lines ADD COLUMN IF NOT EXISTS leg2_exclude_memo TEXT;
