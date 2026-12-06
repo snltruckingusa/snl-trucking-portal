@@ -32,6 +32,39 @@
     h += '</svg>';
     return h;
   }
+  // Short form for the Delivery / Return table cell (Eric, 2026-12-06):
+  // a full street address ("QCELL(OR1)-Samsung, 3551 Corporate Dr,
+  // Dalton, GA 30721") balloons the row. The cell shows just
+  // company / city ("QCELL(OR1)-Samsung · Dalton"): the company
+  // segment keeps its parenthesized destination code, which is what
+  // distinguishes same-city facilities (OR1 vs EAGLE2 in Dalton),
+  // and the full text lives at the top of the line's Actions panel.
+  // (An earlier same-day step showed the code alone, or the city
+  // alone; Eric's final word, Dec 6 09:28, is company / city.)
+  // Same segment rules as deliveryParts() in routes/pages.js
+  // (company = first comma segment, city = segment before the state
+  // segment), applied to the line's description string. Text that is
+  // not address-shaped (a bare lane name, "Previous unpaid — return
+  // leg", a manual claim's short description) renders unchanged.
+  // Print still shows the full text: the cell carries a
+  // .delivery-full twin that only print reveals (see the panel style
+  // block below).
+  function shortDelivery(text) {
+    var d = String(text || '').trim();
+    if (!d) return '';
+    var parts = d.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    if (parts.length < 3) return d;
+    var stateIdx = -1;
+    for (var i = 0; i < parts.length; i++) {
+      if (/^[A-Z]{2}(\s+\d{5}(-\d{4})?)?$/.test(parts[i])) { stateIdx = i; break; }
+    }
+    var hasStreet = false;
+    for (var j = 1; j < parts.length; j++) { if (/^\d+\s/.test(parts[j])) { hasStreet = true; break; } }
+    if (stateIdx < 0 && !hasStreet) return d;
+    var city = stateIdx > 0 ? parts[stateIdx - 1] : parts[parts.length - 1];
+    if (!city || city === parts[0]) return d;
+    return parts[0] + ' · ' + city;
+  }
 %>
 <%- include('partials/header', { title: 'Invoice' }) %>
 <% if (view === 'drivers') { %>
@@ -184,7 +217,7 @@ Claims are independent of driver settlement. Unpaid balances carry into the next
     <% b.prevLines.forEach(function(l){ %>
     <tr class="prev-line">
       <td><%= fmtDate(l.load_date || l.claim_week) %></td>
-      <td><%= l.description || l.load_delivery || '' %><br><span class="notice">Carried over · <%= l.container_no || '' %> · <%= l.returned ? 'Empty returned' : 'Empty not returned' %></span><% if (l.leg1_excluded) { %><br><span class="badge warn">Leg 1 excluded from claim</span> <span class="notice"><%= l.leg1_exclude_memo || '' %></span><% } %><% if (l.leg2_excluded) { %><br><span class="badge warn">Leg 2 excluded from claim</span> <span class="notice"><%= l.leg2_exclude_memo || '' %></span><% } %></td>
+      <td><span class="delivery-short"><%= shortDelivery(l.description || l.load_delivery || '') %></span><span class="delivery-full"><%= l.description || l.load_delivery || '' %></span><% if (l.leg1_excluded) { %><br><span class="badge warn">Leg 1 excluded from claim</span> <span class="notice"><%= l.leg1_exclude_memo || '' %></span><% } %><% if (l.leg2_excluded) { %><br><span class="badge warn">Leg 2 excluded from claim</span> <span class="notice"><%= l.leg2_exclude_memo || '' %></span><% } %></td>
       <td class="num"><%= money(l.rate) %></td><td class="num"><%= money(l.return_fee) %></td><td class="num"><%= money(l.prepull) %></td><td class="num"><%= money(l.reefer) %></td><td class="num"><%= money(l.detention) %></td><td class="num"><%= money(l.overweight) %></td><td class="num"><%= money(l.fsc) %></td>
       <td class="num"><%= money(l.claim) %></td>
       <td class="num"><b><%= money(l.paidThis) %></b></td>
@@ -195,7 +228,7 @@ Claims are independent of driver settlement. Unpaid balances carry into the next
     <% b.weekLines.forEach(function(l){ %>
     <tr>
       <td><%= fmtDate(l.load_date || l.claim_week) %></td>
-      <td><%= l.description || l.load_delivery || '' %><br><span class="notice"><%= l.container_no || '' %> · <%= l.returned ? 'Empty returned' : 'Empty not returned' %></span><% if (l.leg1_excluded) { %><br><span class="badge warn">Leg 1 excluded from claim</span> <span class="notice"><%= l.leg1_exclude_memo || '' %></span><% } %><% if (l.leg2_excluded) { %><br><span class="badge warn">Leg 2 excluded from claim</span> <span class="notice"><%= l.leg2_exclude_memo || '' %></span><% } %></td>
+      <td><span class="delivery-short"><%= shortDelivery(l.description || l.load_delivery || '') %></span><span class="delivery-full"><%= l.description || l.load_delivery || '' %></span><% if (l.leg1_excluded) { %><br><span class="badge warn">Leg 1 excluded from claim</span> <span class="notice"><%= l.leg1_exclude_memo || '' %></span><% } %><% if (l.leg2_excluded) { %><br><span class="badge warn">Leg 2 excluded from claim</span> <span class="notice"><%= l.leg2_exclude_memo || '' %></span><% } %></td>
       <td class="num"><%= money(l.rate) %></td><td class="num"><%= money(l.return_fee) %></td><td class="num"><%= money(l.prepull) %></td><td class="num"><%= money(l.reefer) %></td><td class="num"><%= money(l.detention) %></td><td class="num"><%= money(l.overweight) %></td><td class="num"><%= money(l.fsc) %></td>
       <td class="num"><%= money(l.claim) %></td>
       <td class="num"><b><%= money(l.paidThis) %></b></td>
@@ -248,6 +281,18 @@ Claims are independent of driver settlement. Unpaid balances carry into the next
     .edit-panel-close { font-size: 15px; line-height: 1; }
     .edit-panel-body[hidden] { display: none; }
     @media print { .edit-panel { display: none !important; } }
+    /* Delivery cell short form (Dec 6, 2026): on screen the table
+       shows company · city only; the full stored text sits in a
+       .delivery-full twin that print alone reveals, so this page
+       prints exactly as before. The full explanation (address,
+       container, carried-over, empty status) lives at the top of
+       the line's panel body (.line-explain in the partial's markup,
+       styled here with the panel). */
+    .delivery-full { display: none; }
+    @media print { .delivery-full { display: inline; } .delivery-short { display: none; } }
+    .line-explain { background: #fdf0e4; border: 1px solid #f0d9c0; border-left: 4px solid #e06a12; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+    .line-explain-desc { font-size: 15px; font-weight: 700; color: #12222f; line-height: 1.35; }
+    .line-explain-meta { font-size: 12.5px; color: #5a6a78; margin-top: 4px; }
   </style>
   <div class="edit-panel" id="actions-panel" hidden>
     <div class="edit-panel-head">
@@ -255,8 +300,8 @@ Claims are independent of driver settlement. Unpaid balances carry into the next
       <button type="button" class="btn small secondary edit-panel-close" id="actions-panel-close" aria-label="Close actions panel">&times;</button>
     </div>
     <% shownBlocks.forEach(function(b){ %>
-    <% b.prevLines.forEach(function(l){ %><%- include('partials/invoice-line-actions', { l: l, weekISO: weekISO, inPanel: true }) %><% }) %>
-    <% b.weekLines.forEach(function(l){ %><%- include('partials/invoice-line-actions', { l: l, weekISO: weekISO, inPanel: true }) %><% }) %>
+    <% b.prevLines.forEach(function(l){ %><%- include('partials/invoice-line-actions', { l: l, weekISO: weekISO, inPanel: true, carriedOver: true }) %><% }) %>
+    <% b.weekLines.forEach(function(l){ %><%- include('partials/invoice-line-actions', { l: l, weekISO: weekISO, inPanel: true, carriedOver: false }) %><% }) %>
     <% }) %>
   </div>
 <% } %>
