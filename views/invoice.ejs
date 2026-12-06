@@ -180,12 +180,12 @@ Claims are independent of driver settlement. Unpaid balances carry into the next
   <h2><%= b.driver.name %> <span class="notice">(#<%= b.driver.truck_number || '' %>)</span></h2>
   <p><b>Previous unpaid amount (Mty Return): <%= money(b.prevUnpaid) %></b></p>
   <div class="table-wrap"><table>
-    <tr><th>Date</th><th>Delivery / Return</th><th class="num">Rate</th><th class="num">Prepull</th><th class="num">Reefer</th><th class="num">Detent</th><th class="num">O/W</th><th class="num">FSC</th><th class="num">Claim</th><th class="num">Paid (this week)</th><th class="num">Balance</th><th class="no-print"></th></tr>
+    <tr><th>Date</th><th>Delivery / Return</th><th class="num">Rate</th><th class="num">Return</th><th class="num">Prepull</th><th class="num">Reefer</th><th class="num">Detent</th><th class="num">O/W</th><th class="num">FSC</th><th class="num">Claim</th><th class="num">Paid (this week)</th><th class="num">Balance</th><th class="no-print"></th></tr>
     <% b.prevLines.forEach(function(l){ %>
     <tr class="prev-line">
       <td><%= fmtDate(l.load_date || l.claim_week) %></td>
       <td><%= l.description || l.load_delivery || '' %><br><span class="notice">Carried over · <%= l.container_no || '' %> · <%= l.returned ? 'Empty returned' : 'Empty not returned' %></span></td>
-      <td class="num"><%= money(l.rate) %></td><td class="num"><%= money(l.prepull) %></td><td class="num"><%= money(l.reefer) %></td><td class="num"><%= money(l.detention) %></td><td class="num"><%= money(l.overweight) %></td><td class="num"><%= money(l.fsc) %></td>
+      <td class="num"><%= money(l.rate) %></td><td class="num"><%= money(l.return_fee) %></td><td class="num"><%= money(l.prepull) %></td><td class="num"><%= money(l.reefer) %></td><td class="num"><%= money(l.detention) %></td><td class="num"><%= money(l.overweight) %></td><td class="num"><%= money(l.fsc) %></td>
       <td class="num"><%= money(l.claim) %></td>
       <td class="num"><b><%= money(l.paidThis) %></b></td>
       <td class="num"><%= money(l.balanceNow) %></td>
@@ -196,14 +196,14 @@ Claims are independent of driver settlement. Unpaid balances carry into the next
     <tr>
       <td><%= fmtDate(l.load_date || l.claim_week) %></td>
       <td><%= l.description || l.load_delivery || '' %><br><span class="notice"><%= l.container_no || '' %> · <%= l.returned ? 'Empty returned' : 'Empty not returned' %></span></td>
-      <td class="num"><%= money(l.rate) %></td><td class="num"><%= money(l.prepull) %></td><td class="num"><%= money(l.reefer) %></td><td class="num"><%= money(l.detention) %></td><td class="num"><%= money(l.overweight) %></td><td class="num"><%= money(l.fsc) %></td>
+      <td class="num"><%= money(l.rate) %></td><td class="num"><%= money(l.return_fee) %></td><td class="num"><%= money(l.prepull) %></td><td class="num"><%= money(l.reefer) %></td><td class="num"><%= money(l.detention) %></td><td class="num"><%= money(l.overweight) %></td><td class="num"><%= money(l.fsc) %></td>
       <td class="num"><%= money(l.claim) %></td>
       <td class="num"><b><%= money(l.paidThis) %></b></td>
       <td class="num"><%= money(l.balanceNow) %></td>
       <td class="no-print"><%- include('partials/invoice-line-actions', { l: l, weekISO: weekISO }) %></td>
     </tr>
     <% }) %>
-    <% if (!b.prevLines.length && !b.weekLines.length) { %><tr><td colspan="12" class="notice">No claims.</td></tr><% } %>
+    <% if (!b.prevLines.length && !b.weekLines.length) { %><tr><td colspan="13" class="notice">No claims.</td></tr><% } %>
   </table></div>
   <p style="margin-top:8px">Paid this week: <b><%= money(b.paidWeek) %></b> · <b>Payment for Next week (Mty Not Return): <%= money(b.carryOut) %></b></p>
   <details class="no-print">
