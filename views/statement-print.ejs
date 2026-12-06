@@ -27,14 +27,107 @@
   .info-box td { padding:4px 7px; }
   .toolbar { margin-bottom:16px; }
   .toolbar button, .toolbar a { font-size:14px; padding:8px 14px; margin-right:8px; }
+  /* Statement remark (Dec 3 decision): prints LARGE and bold — it is
+     the one line the driver must not miss, so it never shrinks to
+     body scale in any print tier below. */
+  .remark { color:#111; font-size:14px; font-weight:700; line-height:1.35; margin-top:16px; }
+  /* One-page print tiers (Eric, 2026-12-06): a statement ALWAYS fits
+     one US Letter page. The tier is chosen at render time from the
+     week's real row count (see the stmtTier block before <body>).
+     Font size leads; two layout touches support it, both deliberate
+     design rather than squeezing: the pay summary sits beside the
+     fuel detail instead of stacking under it (the summary is only
+     ~360px wide — the space next to it was dead white), and the
+     loads table's date / leg / money cells do not wrap mid-value,
+     so a load row is one clean line instead of a ragged two. Every
+     tier keeps a 4px cell-padding floor and real whitespace — the
+     page must look designed, never crushed. Screen preview always
+     uses the base styles above; tiers are print-only. */
   @media print {
     .no-print { display:none; }
     body { margin:0; }
-    @page { margin: 0.6in; }
+    @page { size: Letter; margin: 0.45in; }
+    tr { page-break-inside:avoid; }
+    /* Summary beside fuel detail (all tiers). */
+    .sumfuel { display:flex; gap:28px; align-items:flex-start; page-break-inside:avoid; }
+    .sumfuel .summary { flex:0 0 360px; width:360px; margin-top:0; }
+    .sumfuel .fuel-block { flex:1 1 auto; min-width:0; }
+    .sumfuel .fuel-block h2 { margin-top:0; }
+    .sumfuel .fuel-block table { margin-top:6px; }
+    /* Info box: a touch wider so the Period line stays on one line. */
+    .info-box { width:340px; }
+    .info-box td:last-child { white-space:nowrap; }
+    /* Loads table: no mid-value wraps. */
+    .loads-table td.num, .loads-table th.num,
+    .loads-table td:first-child, .loads-table th:first-child,
+    .loads-table td:nth-child(3), .loads-table th:nth-child(3) { white-space:nowrap; }
+    /* Tier 1 — normal (light week): today's scale, print-polished. */
+    body.stmt-normal { font-size:13px; line-height:1.3; }
+    body.stmt-normal th, body.stmt-normal td { padding:6px 8px; }
+    body.stmt-normal .loads-table th, body.stmt-normal .loads-table td { padding:6px 7px; }
+    body.stmt-normal .info-box td { padding:4px 7px; }
+    body.stmt-normal h2 { font-size:15px; margin:16px 0 6px; }
+    body.stmt-normal .sumfuel { margin-top:16px; }
+    body.stmt-normal .summary td { padding:3px 7px; }
+    body.stmt-normal .summary tr.total td { font-size:16px; }
+    body.stmt-normal .note { font-size:11.5px; }
+    body.stmt-normal .remark { font-size:15px; margin-top:16px; }
+    /* Tier 2 — compact (typical week): one gentle step down.
+       Its loads grid takes the same 10.5px step as Tier 3 (see
+       there): at 12px the grid's rows stay two lines tall and the
+       tier buys almost nothing — the grid step is what makes the
+       middle tier a real band instead of a gesture. */
+    body.stmt-compact { font-size:12px; line-height:1.25; }
+    body.stmt-compact th, body.stmt-compact td { padding:5px 7px; }
+    body.stmt-compact .loads-table { font-size:10.5px; }
+    body.stmt-compact .loads-table th, body.stmt-compact .loads-table td { padding:4px 4px; }
+    body.stmt-compact .info-box td { padding:4px 7px; }
+    body.stmt-compact h2 { font-size:14px; margin:13px 0 5px; }
+    body.stmt-compact .sumfuel { margin-top:14px; }
+    body.stmt-compact .summary td { padding:3px 7px; }
+    body.stmt-compact .summary tr.total td { font-size:15px; }
+    body.stmt-compact .note { font-size:11px; }
+    body.stmt-compact .remark { font-size:14px; margin-top:14px; }
+    /* Tier 3 — slim (heavy week): smallest step, still clean —
+       11px type, 4px cell-padding floor, whitespace preserved.
+       The loads grid alone takes one extra half-step (10.5px,
+       tighter side padding): an 11-column grid is the one place
+       a heavy week genuinely runs out of width, and a data grid
+       one step below body text is standard statement typography. */
+    body.stmt-slim { font-size:11px; line-height:1.15; }
+    body.stmt-slim th, body.stmt-slim td { padding:4px 6px; }
+    body.stmt-slim .loads-table { font-size:10.5px; }
+    body.stmt-slim .loads-table th, body.stmt-slim .loads-table td { padding:4px 4px; }
+    body.stmt-slim .info-box td { padding:3px 6px; }
+    body.stmt-slim h2 { font-size:13px; margin:8px 0 3px; }
+    body.stmt-slim .meta { margin-top:8px; }
+    body.stmt-slim .co div { margin:0; }
+    body.stmt-slim .sumfuel { margin-top:12px; }
+    body.stmt-slim .summary td { padding:3px 7px; }
+    body.stmt-slim .doc-title { font-size:24px; }
+    body.stmt-slim .co-name { font-size:20px; }
+    body.stmt-slim .summary tr.total td { font-size:14px; }
+    body.stmt-slim .note { font-size:10.5px; margin-top:8px; }
+    body.stmt-slim .remark { font-size:13px; margin-top:12px; }
   }
 </style>
 </head>
-<body>
+<%
+  // One-page print tier (Eric, 2026-12-06): count the rows this
+  // statement will actually render — counted load/leg entries plus
+  // the itemized fuel rows and the two "not yet counted" lists the
+  // /statement route assembles — and pick the print tier from that
+  // real total, so a light week stays airy and a heavy week steps
+  // down just enough to land on one page. Presentation only: no
+  // figure, label, or row changes with the tier.
+  const stmtRowCount =
+      (r.loads ? r.loads.length : 0)
+    + (typeof fuelEntries !== 'undefined' && fuelEntries ? fuelEntries.length : 0)
+    + (typeof leg2Pending !== 'undefined' && leg2Pending ? leg2Pending.length : 0)
+    + (typeof pendingLoads !== 'undefined' && pendingLoads ? pendingLoads.length : 0);
+  const stmtTier = stmtRowCount <= 7 ? 'stmt-normal' : (stmtRowCount <= 13 ? 'stmt-compact' : 'stmt-slim');
+%>
+<body class="<%= stmtTier %>">
 <div class="toolbar no-print">
   <button onclick="window.print()">Print / Save as PDF</button>
   <a href="/settlement?week=<%= weekStartISO %>">Back to settlement</a>
@@ -70,7 +163,7 @@
 <% if (!r.loads.length) { %>
 <p>No counted loads this week.</p>
 <% } else { %>
-<table>
+<table class="loads-table">
   <tr><th>Date</th><th>Container · City</th><th>Leg</th><th class="num">Rate</th><th class="num">Return</th><th class="num">Prepull</th><th class="num">Reefer</th><th class="num">Detention</th><th class="num">Overweight</th><th class="num">FSC</th><th class="num">Total</th></tr>
   <% r.loads.forEach(function(l){ %>
   <tr>
@@ -132,6 +225,7 @@
 <p class="note">These loads are registered for this week but are not delivered yet, so they are not in the totals below. A load is counted once it is delivered.</p>
 <% } %>
 
+<div class="sumfuel">
 <table class="summary">
   <tr><td>Revenue</td><td class="num"><%= money(r.revenue) %></td></tr>
   <% if (r.prepullCredit > 0) { %><tr><td>&nbsp;&nbsp;of which prepull work (approved)</td><td class="num"><%= money(r.prepullCredit) %></td></tr><% } %>
@@ -145,6 +239,7 @@
 </table>
 
 <% if (typeof fuelEntries !== 'undefined' && fuelEntries.length) { %>
+<div class="fuel-block">
 <h2>Fuel purchases counted this week</h2>
 <table>
   <tr><th>Date</th><th class="num">Gallons</th><th class="num">TCS $/gal</th><th class="num">Amount</th></tr>
@@ -158,7 +253,9 @@
   <% }) %>
   <tr><td><b>Total</b></td><td class="num"><b><%= r.gallons %></b></td><td></td><td class="num"><b><%= money(r.fuelCost) %></b></td></tr>
 </table>
+</div>
 <% } %>
+</div>
 <% if (r.fuelStd) { %>
 <p class="note">Fuel standard for your lanes: <%= r.fuelStd.stdGallons %> gal. You used <%= r.fuelStd.excessGal >= 0 ? r.fuelStd.excessGal + ' gal over' : Math.abs(r.fuelStd.excessGal) + ' gal under' %> the standard<% if (r.fuelStd.excessGal >= 0) { %> (<%= money(r.fuelStd.excessCost) %>; your share <%= money(r.fuelStd.driverShare) %>)<% } else { %> (saved <%= money(-r.fuelStd.excessCost) %>)<% } %>. Miles: <%= r.miles %> · MPG: <%= r.mpg === null ? '—' : r.mpg %><% if (r.mpg2w !== null && r.mpg2w !== undefined) { %> · 2-week avg MPG: <%= r.mpg2w %><% } %>.</p>
 <% } %>
@@ -166,6 +263,6 @@
 <% if (typeof showLegNotice !== 'undefined' && showLegNotice) { %>
 <p class="note"><b>Notice:</b> Loads delivered this week (<%= fmtUS(weekStartISO) %>–<%= fmtUS(weekEndISO) %>) but not yet returned have been paid in full in this statement. From next week, starting <%= fmtUS(payLegStart) %>, pay follows the same two-leg method as PierLink: leg 1 is paid in the delivery week, and leg 2, including the return fee, is paid in the week the empty is returned. A container that is not returned carries its leg 2 into the next week.</p>
 <% } %>
-<p class="note">Pay follows delivery: a load counts once it is delivered. Settlements are paid 1 week in arrears. Questions: contact the owner.</p>
+<p class="remark">Pay follows delivery: a load counts once it is delivered. Settlements are paid 1 week in arrears. Questions: contact the owner.</p>
 </body>
 </html>
