@@ -32,8 +32,8 @@ Downtime pay (truck in repair etc.) is added in full on top of the split pay —
     <tr><th>Driver</th><th class="num">Revenue</th><th class="num">Fuel</th><th class="num">Insurance</th><th class="num">Net</th><th class="num">Driver pay</th><% if (isAdmin) { %><th class="num">Company</th><% } %><th class="num">Miles / Gallons</th><th class="num">MPG</th><th>Status</th><th>Driver confirm</th><th></th></tr>
     <% rows.forEach(function(r){ %>
     <tr class="<%= r.saved && r.saved.status === 'closed' ? 'closed' : '' %>">
-      <td><%= r.driver.name %> (#<%= r.driver.truck_number || '' %>)<br><span class="notice"><%= r.daysWorked %> days worked · <%= r.splitPct %>% applied</span>
-        <% if (r.fuelStd) { %><br><span class="notice">Fuel standard <%= r.fuelStd.stdGallons %> gal — <% if (r.fuelStd.excessGal >= 0) { %>+<%= r.fuelStd.excessGal %> gal over (<%= money(r.fuelStd.excessCost) %>) · your share <%= money(r.fuelStd.driverShare) %><% } else { %><%= r.fuelStd.excessGal %> gal saved (<%= money(-r.fuelStd.excessCost) %>)<% } %></span><% } %>
+      <td><%= r.driver.name %> (#<%= r.driver.truck_number || '' %>)<br><%= r.splitPct %>%
+        <% if (r.fuelStd) { %><br><span class="notice">Fuel standard: <% if (r.fuelStd.excessGal >= 0) { %>+<%= r.fuelStd.excessGal %> gal over<% } else { %><%= r.fuelStd.excessGal %> gal saved<% } %></span> <button type="button" class="btn small secondary" data-fuelstd-open="<%= r.driver.id %>" data-fuelstd-label="<%= r.driver.name %>">View</button><% } %>
       </td>
       <td class="num"><%= money(r.revenue) %><% if (r.prepullCredit > 0) { %><br><span class="notice">incl. prepull +<%= money(r.prepullCredit) %></span><% } %></td>
       <td class="num"><%= money(r.fuelCost) %></td>
@@ -172,4 +172,79 @@ Downtime pay (truck in repair etc.) is added in full on top of the split pay —
   <% }) %>
   <p class="notice">Totals match the revenue above.</p>
 </div>
+<% if (rows.some(function(r){ return !!r.fuelStd; })) { %>
+  <style>
+    /* Fuel-standard detail panel (Dec 6, 2026): the driver cell of
+       the settlement table no longer crams the full fuel-standard
+       detail (days worked, standard gallons, over gallons/$, share)
+       into the narrow Driver column, where it was squeezed and cut
+       off. The cell keeps the name, a plain split %, and a one-line
+       fuel summary with a View button; the full detail — the exact
+       same text and figures as before — opens in ONE docked right
+       panel, the same push mechanism as the loads edit panel and
+       the invoice actions panel: while the panel is open the shell
+       grows by the panel width (1280 + 420 = 1700) so the panel
+       takes its own space beside the table and the center list is
+       never squeezed. top/height follow the sticky header
+       (--topbar-h). Screen only; the printed statement is
+       untouched. */
+    .edit-panel { position: fixed; top: var(--topbar-h, 94px); right: max(0px, calc((100vw - 1700px) / 2)); width: 420px; max-width: 92vw; height: calc(100vh - var(--topbar-h, 94px)); overflow-y: auto; background: #fff; border-left: 1.5px solid #b9c8d8; box-shadow: -6px 0 24px rgba(15,42,74,.18); z-index: 80; padding: 14px 16px 20px; box-sizing: border-box; }
+    .edit-panel[hidden] { display: none; }
+    body.panel-open .shell { max-width: 1700px; padding-right: 420px; box-sizing: border-box; }
+    .shell { transition: max-width .25s ease, padding-right .25s ease; }
+    .edit-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; margin-bottom: 10px; }
+    .edit-panel-title { font-size: 16px; font-weight: 700; }
+    .edit-panel-close { font-size: 15px; line-height: 1; }
+    .edit-panel-body[hidden] { display: none; }
+    @media print { .edit-panel { display: none !important; } }
+  </style>
+  <div class="edit-panel" id="fuelstd-panel" hidden>
+    <div class="edit-panel-head">
+      <span class="edit-panel-title" id="fuelstd-panel-title">Fuel standard</span>
+      <button type="button" class="btn small secondary edit-panel-close" id="fuelstd-panel-close" aria-label="Close fuel standard panel">&times;</button>
+    </div>
+    <% rows.forEach(function(r){ if (!r.fuelStd) return; %>
+    <div class="edit-panel-body" data-fuelstd-panel="<%= r.driver.id %>" hidden>
+      <div class="notice" style="margin-bottom:8px"><b><%= r.driver.name %> (#<%= r.driver.truck_number || '' %>)</b></div>
+      <p><%= r.daysWorked %> days worked · <%= r.splitPct %>% applied</p>
+      <p>Fuel standard <%= r.fuelStd.stdGallons %> gal — <% if (r.fuelStd.excessGal >= 0) { %>+<%= r.fuelStd.excessGal %> gal over (<%= money(r.fuelStd.excessCost) %>) · your share <%= money(r.fuelStd.driverShare) %><% } else { %><%= r.fuelStd.excessGal %> gal saved (<%= money(-r.fuelStd.excessCost) %>)<% } %></p>
+    </div>
+    <% }) %>
+  </div>
+<script>
+(function(){
+  // Fuel-standard pane script (Dec 6, 2026): sits AFTER all pane
+  // markup — a script that runs before its pane exists never binds
+  // (the fuel View bug). One panel, one body per driver with a
+  // fuel standard; the row's View button only chooses which body
+  // is shown. Esc or × closes and the shell returns to its normal
+  // width.
+  var panel = document.getElementById('fuelstd-panel');
+  if (!panel) return;
+  var title = document.getElementById('fuelstd-panel-title');
+  var bodies = panel.querySelectorAll('[data-fuelstd-panel]');
+  function showFuelStd(id, label) {
+    for (var i = 0; i < bodies.length; i++) {
+      bodies[i].hidden = String(bodies[i].getAttribute('data-fuelstd-panel')) !== String(id);
+    }
+    if (title) title.textContent = label ? ('Fuel standard — ' + label) : 'Fuel standard';
+    panel.hidden = false;
+    document.body.classList.add('panel-open');
+    panel.scrollTop = 0;
+  }
+  function hideFuelStd() { panel.hidden = true; document.body.classList.remove('panel-open'); }
+  var closeBtn = document.getElementById('fuelstd-panel-close');
+  if (closeBtn) closeBtn.addEventListener('click', hideFuelStd);
+  var btns = document.querySelectorAll('[data-fuelstd-open]');
+  for (var j = 0; j < btns.length; j++) {
+    btns[j].addEventListener('click', function(){
+      showFuelStd(this.getAttribute('data-fuelstd-open'), this.getAttribute('data-fuelstd-label'));
+    });
+  }
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && !panel.hidden) hideFuelStd();
+  });
+})();
+</script>
+<% } %>
 <%- include('partials/footer') %>
