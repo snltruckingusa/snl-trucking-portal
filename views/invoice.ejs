@@ -184,7 +184,7 @@ Claims are independent of driver settlement. Unpaid balances carry into the next
     <% b.prevLines.forEach(function(l){ %>
     <tr class="prev-line">
       <td><%= fmtDate(l.load_date || l.claim_week) %></td>
-      <td><%= l.description || l.load_delivery || '' %><br><span class="notice">Carried over · <%= l.container_no || '' %> · <%= l.returned ? 'Empty returned' : 'Empty not returned' %></span></td>
+      <td><%= l.description || l.load_delivery || '' %><br><span class="notice">Carried over · <%= l.container_no || '' %> · <%= l.returned ? 'Empty returned' : 'Empty not returned' %></span><% if (l.leg1_excluded) { %><br><span class="badge warn">Leg 1 excluded from claim</span> <span class="notice"><%= l.leg1_exclude_memo || '' %></span><% } %><% if (l.leg2_excluded) { %><br><span class="badge warn">Leg 2 excluded from claim</span> <span class="notice"><%= l.leg2_exclude_memo || '' %></span><% } %></td>
       <td class="num"><%= money(l.rate) %></td><td class="num"><%= money(l.return_fee) %></td><td class="num"><%= money(l.prepull) %></td><td class="num"><%= money(l.reefer) %></td><td class="num"><%= money(l.detention) %></td><td class="num"><%= money(l.overweight) %></td><td class="num"><%= money(l.fsc) %></td>
       <td class="num"><%= money(l.claim) %></td>
       <td class="num"><b><%= money(l.paidThis) %></b></td>
@@ -195,7 +195,7 @@ Claims are independent of driver settlement. Unpaid balances carry into the next
     <% b.weekLines.forEach(function(l){ %>
     <tr>
       <td><%= fmtDate(l.load_date || l.claim_week) %></td>
-      <td><%= l.description || l.load_delivery || '' %><br><span class="notice"><%= l.container_no || '' %> · <%= l.returned ? 'Empty returned' : 'Empty not returned' %></span></td>
+      <td><%= l.description || l.load_delivery || '' %><br><span class="notice"><%= l.container_no || '' %> · <%= l.returned ? 'Empty returned' : 'Empty not returned' %></span><% if (l.leg1_excluded) { %><br><span class="badge warn">Leg 1 excluded from claim</span> <span class="notice"><%= l.leg1_exclude_memo || '' %></span><% } %><% if (l.leg2_excluded) { %><br><span class="badge warn">Leg 2 excluded from claim</span> <span class="notice"><%= l.leg2_exclude_memo || '' %></span><% } %></td>
       <td class="num"><%= money(l.rate) %></td><td class="num"><%= money(l.return_fee) %></td><td class="num"><%= money(l.prepull) %></td><td class="num"><%= money(l.reefer) %></td><td class="num"><%= money(l.detention) %></td><td class="num"><%= money(l.overweight) %></td><td class="num"><%= money(l.fsc) %></td>
       <td class="num"><%= money(l.claim) %></td>
       <td class="num"><b><%= money(l.paidThis) %></b></td>
