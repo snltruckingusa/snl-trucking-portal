@@ -8,7 +8,10 @@
 //              legs like the PierLink claim: leg 1 in the delivery
 //              week, leg 2 in the empty-return week.
 //   fuel     = sum(cost) over fuel purchases in the week
-//   insurance = $100 x days worked (distinct dates with a delivered load)
+//   insurance = $50 x counted leg rows (Eric, 2026-12-06: the Excel
+//              method — every leg row on the pay statement carries
+//              $50; a leg whose only money is a prepull credit
+//              carries none)
 //   net      = revenue - fuel - insurance
 //   driver pay = net x pay_split%   (default 50%)
 //   company net = net - driver pay
@@ -20,7 +23,7 @@ const express = require('express');
 const { query } = require('../db');
 const {
   requireLogin, requireAdmin, scopedDriverId, isAdmin,
-  weekStart, weekEnd, toISODate, addDays, num, INSURANCE_PER_DAY, LOAD_MONEY_SQL, loadTotal,
+  weekStart, weekEnd, toISODate, addDays, num, INSURANCE_PER_DAY, INSURANCE_PER_LEG, LOAD_MONEY_SQL, loadTotal,
 } = require('../lib/helpers');
 const { computeWeekend } = require('../lib/weekend');
 const { effectiveSplitPct } = require('../lib/tenure');
@@ -94,7 +97,7 @@ async function computeWeek(weekStartISO, driverFilter) {
     // entry in its delivery week. A load delivered on/after it
     // contributes a leg-1 entry in its delivery week and a leg-2
     // entry in its return week. Miles ride the delivery week; a
-    // date with any entry counts as a day worked (insurance).
+    // date with any entry counts as a day worked.
     const candRows = (await query(
       `SELECT * FROM loads WHERE driver_id = $1 AND progress IN ('delivered', 'returned')
          AND ((COALESCE(delivered_on, load_date) >= $2 AND COALESCE(delivered_on, load_date) <= $3)
@@ -160,9 +163,17 @@ async function computeWeek(weekStartISO, driverFilter) {
     }
     const downtimeTotal = Math.round(downtimeRows.reduce((sum, r) => sum + r.amount, 0) * 100) / 100;
     const daysWorked = workedDates.size;
+    // Insurance (Eric, 2026-12-06 — unified to the Excel method):
+    // $50 for every counted leg row on the pay statement. A leg
+    // whose only money is a prepull credit is NOT counted: in the
+    // Excel sheets pure prepull work never occupies its own row
+    // (it rides as a P/P component of another row, and prepulls-
+    // table credits never create rows at all). No cap — the Excel
+    // sheets sum the per-row $50 with no ceiling.
+    const legRows = entries.reduce((n, e) => n + (loadTotal(e) - num(e.prepull) > 0 ? 1 : 0), 0);
     const fuelCost = parseFloat(fuel.rows[0].fuel_cost);
     const gallons = parseFloat(fuel.rows[0].gallons);
-    const insurance = daysWorked * INSURANCE_PER_DAY;
+    const insurance = legRows * INSURANCE_PER_LEG;
     const net = revenue - fuelCost - insurance;
     // Tenure ladder split (45/50/55 by hire date; exempt drivers and
     // drivers without a hire date use their flat pay_split).
@@ -251,7 +262,7 @@ async function computeWeek(weekStartISO, driverFilter) {
     const companyNet = Math.round((net - driverPay) * 100) / 100;
     rows.push({
       driver: d, revenue, prepullCredit, fuelCost, insurance, net, driverPay, companyNet,
-      miles, gallons, mpg, mpg2w, daysWorked,
+      miles, gallons, mpg, mpg2w, daysWorked, legRows,
       splitPct, fuelStd, downtime: downtimeTotal, downtimeRows,
       loads: loadRows.rows,
       mpgFlag: mpg !== null && mpg < 6.0,
