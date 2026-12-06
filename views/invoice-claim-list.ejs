@@ -10,6 +10,8 @@
 <style>
   .claim-list td.num, .claim-list th.num { text-align: right; }
   .claim-list tr.pending-leg td { color: #8a6d00; background: #fff8e1; }
+  .claim-list tr.excluded-leg td { color: #888; background: #f4f4f4; }
+  .claim-list tr.excluded-leg td.num { text-decoration: line-through; }
   .claim-list tr.totals-row td { font-weight: 700; border-top: 2px solid #999; }
   .print-overview { display: none; }
   /* ---- Print layout (Eric, 2026-11-28): page 1 = overview with one
@@ -67,6 +69,7 @@
     .ov-grand .ov-final td { font-size: 14px; font-weight: 700; border-top: 1.5px solid #111; padding-top: 5px; }
     .driver-card { break-before: page; break-inside: avoid; }
     .claim-list tr.pending-leg td { background: #fff8e1 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .claim-list tr.excluded-leg td { background: #f4f4f4 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   }
 </style>
 <div class="claim-list">
@@ -75,7 +78,7 @@
   <a class="btn secondary" href="/invoice?week=<%= weekISO %>&view=drivers">Driver Invoices — Statements</a>
   <a class="btn" href="/invoice?week=<%= weekISO %>">PierLink Invoice — Weekly Claim</a>
 </div>
-<p class="notice screen-only">Leg by leg, the way PierLink's own statements are built: <b>Leg 1</b> pickup → delivery is claimed in the delivery week, <b>Leg 2</b> delivery → empty return in the return week. A container whose empty is still out shows a <b>$0 leg-2 line</b> — not claimed yet, but never forgotten; its amount waits in "Payment for Next week (Mty Not Return)". The <b>Insurance</b> column is PierLink's Help Ins booking ($7.50 per leg) — shown for line-by-line comparison; our claim Total excludes it, as always.</p>
+<p class="notice screen-only">Leg by leg, the way PierLink's own statements are built: <b>Leg 1</b> pickup → delivery is claimed in the delivery week, <b>Leg 2</b> delivery → empty return in the return week. A container whose empty is still out shows a <b>$0 leg-2 line</b> — not claimed yet, but never forgotten; its amount waits in "Payment for Next week (Mty Not Return)". The <b>Insurance</b> column is PierLink's Help Ins booking ($7.50 per leg) — shown for line-by-line comparison; our claim Total excludes it, as always. A leg PierLink must not be charged for (e.g. already paid in an earlier statement) shows struck and marked <b>Excluded</b> with its reason — it counts $0 but never disappears.</p>
 
 <div class="card no-print">
   <form method="GET" action="/invoice/claim-list" class="form-row" style="align-items:end">
@@ -132,7 +135,22 @@
   <div class="table-wrap"><table>
     <tr><th>Date</th><th>Container / Delivery</th><th>Leg</th><th class="num">Rate</th><th class="num">Return</th><th class="num">P/P</th><th class="num">Reefer</th><th class="num">Detention</th><th class="num">O/W</th><th class="num">Fuel</th><th class="num">Insurance</th><th class="num">Total</th></tr>
     <% b.rows.forEach(function (r) { %>
-    <% if (r.pending) { %>
+    <% if (r.excluded) { %>
+    <tr class="excluded-leg">
+      <td><%= fmtDate(r.dateISO) %></td>
+      <td><%= r.container || '' %><% if (r.description) { %> · <%= r.description %><% } %><br><span class="badge warn">Excluded from claim — <%= r.excludeMemo %></span></td>
+      <td><% if (r.leg === 1) { %>Leg 1<br><span class="notice">Pickup → Delivery</span><% } else { %>Leg 2<br><span class="notice">Delivery → Return</span><% } %></td>
+      <td class="num"><%= money(r.rate) %></td>
+      <td class="num"><%= money(r.returnFee) %></td>
+      <td class="num"><%= money(r.prepull) %></td>
+      <td class="num"><%= money(r.reefer) %></td>
+      <td class="num"><%= money(r.detention) %></td>
+      <td class="num"><%= money(r.overweight) %></td>
+      <td class="num"><%= money(r.fsc) %></td>
+      <td class="num"><%= money(r.insurance) %></td>
+      <td class="num"><b><%= money(r.claim) %></b></td>
+    </tr>
+    <% } else if (r.pending) { %>
     <tr class="pending-leg">
       <td><%= fmtDate(r.dateISO) %></td>
       <td><%= r.container || '' %> · <%= r.description || '' %><br><span class="badge warn">Empty not returned — not claimed yet</span></td>
