@@ -1,6 +1,15 @@
-<details>
-  <summary class="btn small secondary">Actions</summary>
-  <div style="min-width:260px;text-align:left;margin-top:6px">
+<%# Claim-line actions. Two render modes:
+    - in the table cell (default): only the Actions trigger button.
+      The form no longer expands inline in the narrow last column,
+      where its fields and buttons were clipped (Dec 6, 2026).
+    - inPanel: the line's forms, rendered once inside the single
+      docked right panel on views/invoice.ejs (same push mechanism
+      as the loads edit panel). Same forms, same fields, same POST
+      endpoints — only their home moved. %>
+<% if (typeof inPanel !== 'undefined' && inPanel) { %>
+<div class="edit-panel-body" data-actions-panel="<%= l.id %>" hidden>
+  <div style="text-align:left">
+    <div class="notice" style="margin-bottom:8px"><b><%= l.description || l.load_delivery || '' %></b><% if (l.container_no) { %> · <%= l.container_no %><% } %> · Claim <%= money(l.claim) %> · Balance <%= money(l.balanceNow) %></div>
     <form method="POST" action="/invoice/lines/<%= l.id %>/pay">
       <input type="hidden" name="week" value="<%= weekISO %>">
       <label>Record paid ($) — leave blank for the full balance</label>
@@ -53,4 +62,7 @@
       <button class="btn small danger" type="submit">Delete line</button>
     </form>
   </div>
-</details>
+</div>
+<% } else { %>
+<button type="button" class="btn small secondary" data-actions-open="<%= l.id %>" data-actions-label="<%= l.container_no || l.description || '' %>">Actions</button>
+<% } %>
