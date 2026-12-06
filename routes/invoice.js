@@ -123,6 +123,9 @@ async function ensureLines(weekISO, weekEndISO) {
   // only lines of THIS week that (a) came from a load, (b) were never
   // edited through the line-edit form (manually_edited), (c) have no
   // payment recorded, and (d) belong to a week not yet marked sent.
+  // A line carrying a leg exclusion (2026-12-06) is likewise a human
+  // decision: the refresh never touches it at all, so an excluded leg
+  // can neither be resurrected nor have its amounts altered under it.
   // Fenced like the downtime read in settlement: any failure (the
   // flag column not deployed yet, etc.) skips the refresh silently
   // and the page renders exactly as before.
@@ -138,6 +141,8 @@ async function ensureLines(weekISO, weekEndISO) {
           FROM loads l
           WHERE il.load_id = l.id AND il.claim_week = $1
             AND il.manually_edited IS NOT TRUE
+            AND il.leg1_excluded IS NOT TRUE
+            AND il.leg2_excluded IS NOT TRUE
             AND NOT EXISTS (SELECT 1 FROM invoice_payments p WHERE p.line_id = il.id)`,
         [weekISO]
       );
@@ -423,7 +428,7 @@ function lineLegs(line, load) {
     return [{
       ...base, leg: 0, manual: true,
       dateISO: fmtDate(line.claim_week), weekISO: fmtDate(line.claim_week),
-      pending: false,
+      pending: false, excluded: false, excludeMemo: '',
       rate: num(line.rate), returnFee: num(line.return_fee), prepull: num(line.prepull),
       reefer: num(line.reefer), detention: num(line.detention),
       overweight: num(line.overweight), fsc: num(line.fsc),
@@ -442,8 +447,15 @@ function lineLegs(line, load) {
     const claim = r2(comps.rate + comps.returnFee + comps.prepull + comps.reefer
       + comps.detention + comps.overweight + comps.fsc);
     const insurance = pending ? 0 : insFor(wkISO);
+    // Leg exclusion (Eric, 2026-12-06): a leg the owner has excluded
+    // from the claim keeps its computed amounts here — the claim list
+    // shows it, struck, with its reason — and buildClaimList leaves
+    // it out of every sum. The amounts themselves are never altered,
+    // so restoring the leg restores it exactly.
+    const excluded = leg === 1 ? line.leg1_excluded === true : line.leg2_excluded === true;
+    const excludeMemo = leg === 1 ? (line.leg1_exclude_memo || '') : (line.leg2_exclude_memo || '');
     return { ...base, leg, manual: false, dateISO, weekISO: wkISO, pending, ...comps,
-      insurance, claim, total: r2(claim + insurance) };
+      insurance, claim, total: r2(claim + insurance), excluded, excludeMemo };
   };
   const leg1 = mk(1, delISO, sundayOf(delISO), {
     rate: half(line.rate), returnFee: 0, prepull: 0,
@@ -502,30 +514,35 @@ async function buildClaimList(weekISO, canWrite) {
           if (leg.weekISO === weekISO) rows.push(leg);
           continue;
         }
-        // Leg 2.
+        // Leg 2. An excluded leg still renders in its week's rows
+        // (marked, with its reason) but feeds no sum: not the block
+        // claim, not Previous unpaid, not the next-week hold, and it
+        // is not "still out" — it is decided, not outstanding.
         if (!leg.pending) {
           if (leg.weekISO === weekISO) {
             rows.push(leg);
             // A return leg claimed this week for a load delivered in
             // an earlier week is the carried-in "Previous unpaid".
-            if (legs[0].weekISO && legs[0].weekISO < weekISO) prevUnpaid = r2(prevUnpaid + leg.claim);
+            if (!leg.excluded && legs[0].weekISO && legs[0].weekISO < weekISO) prevUnpaid = r2(prevUnpaid + leg.claim);
           }
         } else if (legs[0].weekISO === weekISO) {
           // Delivered this week, empty still out: $0 placeholder line
           // in this week's block + its amount in the hold total.
           rows.push(leg);
-          holdTotal = r2(holdTotal + leg.claim);
+          if (!leg.excluded) holdTotal = r2(holdTotal + leg.claim);
         } else if (legs[0].weekISO && legs[0].weekISO < weekISO) {
           // Still out from an earlier week — stays visible, listed
           // separately so this week's hold line keeps Eric's shape.
-          stillOut.push(leg);
-          stillOutTotal = r2(stillOutTotal + leg.claim);
+          if (!leg.excluded) {
+            stillOut.push(leg);
+            stillOutTotal = r2(stillOutTotal + leg.claim);
+          }
         }
       }
     }
     rows.sort((a, b) => (a.dateISO < b.dateISO ? -1 : a.dateISO > b.dateISO ? 1 : a.leg - b.leg));
     for (const r of rows) {
-      if (r.pending) continue;
+      if (r.pending || r.excluded) continue;
       claim = r2(claim + r.claim);
       insurance = r2(insurance + r.insurance);
     }
@@ -781,6 +798,73 @@ router.post('/lines/:id/edit', async (req, res) => {
     res.redirect(driverBack(week, driverId));
   } catch (e) {
     console.error('invoice line edit failed:', e);
+    res.redirect('/invoice?week=' + week);
+  }
+});
+
+// Exclude one leg of a claim line from the claim (Eric, 2026-12-06).
+// The case that forced this: SEKU1941632's return leg sits in the wk
+// 2026-11-29 claim, but PierLink already paid it in the wk 2026-11-22
+// statement cycle — claiming it again would double-bill them, yet
+// deleting the line would strip leg 1 out of the sealed wk 2026-11-22
+// claim and nulling the return date would falsify the load record.
+// Exclusion is claim-only and per leg: the leg stays visible on the
+// claim list and print sheet, struck, with its reason memo, and
+// counts $0 in every claim total (block, week, expected deposit,
+// A/R). Settlement, the load record, payments and every other week
+// are untouched — the line's amounts are never altered, so restoring
+// the leg restores it exactly. A reason memo is required: without
+// one the request is refused (same silent-refusal shape as deleting
+// a line that has payments). Manual lines have no legs and cannot be
+// excluded — edit or delete those instead.
+const LEG_EXCLUDE_COLS = {
+  1: { flag: 'leg1_excluded', memo: 'leg1_exclude_memo' },
+  2: { flag: 'leg2_excluded', memo: 'leg2_exclude_memo' },
+};
+
+router.post('/lines/:id/exclude-leg', async (req, res) => {
+  const week = req.body.week || '';
+  const cols = LEG_EXCLUDE_COLS[parseInt(req.body.leg, 10)];
+  const memo = (req.body.memo || '').trim();
+  try {
+    const driverId = await lineDriverId(req.params.id);
+    if (cols && memo) {
+      await query(
+        `UPDATE invoice_lines SET ${cols.flag} = TRUE, ${cols.memo} = $1 WHERE id = $2 AND load_id IS NOT NULL`,
+        [memo, req.params.id]
+      );
+      // An exclusion is a human decision on the line: like a hand
+      // edit, it takes the line out of the ensureLines refresh (the
+      // refresh WHERE also names the flags directly). Fenced, same
+      // as the edit route's flag write.
+      try {
+        await query('UPDATE invoice_lines SET manually_edited = TRUE WHERE id = $1', [req.params.id]);
+      } catch (e) { /* flag column not deployed yet — the exclusion still stands */ }
+    }
+    res.redirect(driverBack(week, driverId));
+  } catch (e) {
+    console.error('invoice leg exclude failed:', e);
+    res.redirect('/invoice?week=' + week);
+  }
+});
+
+// Restore a leg excluded by the route above. The memo clears with
+// the flag: the line returns to exactly its pre-exclusion state
+// (its amounts were never touched).
+router.post('/lines/:id/include-leg', async (req, res) => {
+  const week = req.body.week || '';
+  const cols = LEG_EXCLUDE_COLS[parseInt(req.body.leg, 10)];
+  try {
+    const driverId = await lineDriverId(req.params.id);
+    if (cols) {
+      await query(
+        `UPDATE invoice_lines SET ${cols.flag} = FALSE, ${cols.memo} = NULL WHERE id = $1`,
+        [req.params.id]
+      );
+    }
+    res.redirect(driverBack(week, driverId));
+  } catch (e) {
+    console.error('invoice leg include failed:', e);
     res.redirect('/invoice?week=' + week);
   }
 });
