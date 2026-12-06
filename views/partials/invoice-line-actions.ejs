@@ -25,6 +25,29 @@
       <div><label>FSC</label><input name="fsc" type="number" step="0.01" value="<%= l.fsc %>"></div>
       <button class="btn small" type="submit" style="margin-top:4px">Save claim</button>
     </form>
+    <% if (l.load_id) { %>
+    <div style="margin-top:8px;border-top:1px solid #ddd;padding-top:6px">
+      <div class="notice" style="margin-bottom:2px">Claim legs — exclude a leg PierLink must not be charged for (e.g. already paid in an earlier statement). It stays on the claim list, marked with its reason, and counts $0.</div>
+      <% [1, 2].forEach(function (n) { var ex = n === 1 ? l.leg1_excluded : l.leg2_excluded; var exMemo = n === 1 ? l.leg1_exclude_memo : l.leg2_exclude_memo; %>
+      <% if (ex) { %>
+      <form method="POST" action="/invoice/lines/<%= l.id %>/include-leg" style="margin-top:4px">
+        <input type="hidden" name="week" value="<%= weekISO %>">
+        <input type="hidden" name="leg" value="<%= n %>">
+        <span class="badge warn">Leg <%= n %> excluded from claim</span> <span class="notice"><%= exMemo || '' %></span>
+        <button class="btn small secondary" type="submit" style="margin-top:4px">Restore leg <%= n %></button>
+      </form>
+      <% } else { %>
+      <form method="POST" action="/invoice/lines/<%= l.id %>/exclude-leg" style="margin-top:4px">
+        <input type="hidden" name="week" value="<%= weekISO %>">
+        <input type="hidden" name="leg" value="<%= n %>">
+        <label>Exclude leg <%= n %> — reason (required)</label>
+        <input name="memo" required placeholder="e.g. Already paid by PierLink in an earlier statement">
+        <button class="btn small secondary" type="submit" style="margin-top:4px">Exclude leg <%= n %></button>
+      </form>
+      <% } %>
+      <% }) %>
+    </div>
+    <% } %>
     <form method="POST" action="/invoice/lines/<%= l.id %>/delete" style="margin-top:6px" onsubmit="return confirm('Delete this claim line? (Cannot delete if it has payment records)')">
       <input type="hidden" name="week" value="<%= weekISO %>">
       <button class="btn small danger" type="submit">Delete line</button>
