@@ -20,6 +20,24 @@ const { matchLane } = require('../lib/rates');
 const { parseEIR } = require('../lib/eir');
 const { parseDispatchText, splitDeliveryLine } = require('../lib/dispatch');
 
+// Transaction layer (TRANSACTION-SPLIT, 2026-12-06): after a load's
+// money, dates or progress change, its transactions are re-derived
+// by the sync. The sync is fenced: a failure only logs — it must
+// never break the request that triggered it (Nov 23 lesson).
+let txnSync = null;
+try { txnSync = require('../lib/transactions-sync'); }
+catch (e) { console.error('transactions-sync unavailable:', e.message); }
+async function safeSyncLoad(id) {
+  if (!txnSync || !id) return;
+  try { await txnSync.safeSyncLoadById(id); }
+  catch (e) { console.error('txn sync hook failed:', e.message); }
+}
+async function safeSyncPrepull(id) {
+  if (!txnSync || !id) return;
+  try { await txnSync.safeSyncPrepullById(id); }
+  catch (e) { console.error('txn prepull sync hook failed:', e.message); }
+}
+
 const router = express.Router();
 
 // Driver/truck split (Eric, 2026-11-23): each record names its truck,
@@ -870,6 +888,7 @@ router.post('/:id/edit', requireLogin, async (req, res) => {
       }
     }
   }
+  await safeSyncLoad(req.params.id);
   res.redirect('/loads');
 });
 
@@ -900,6 +919,7 @@ router.post('/:id/progress', requireLogin, uploadMem.single('evidence'), async (
     const saved = await saveEvidence(existing.rows[0].id, PROGRESS_EVIDENCE[next], req.file, req.session.user.username);
     await applyTicketMoney(existing.rows[0], PROGRESS_EVIDENCE[next], saved.extracted, req.session.user.username);
   }
+  await safeSyncLoad(existing.rows[0].id);
   res.redirect(req.get('Referrer') || '/');
 });
 
@@ -930,6 +950,7 @@ router.post('/:id/yard-drop', requireLogin, async (req, res) => {
       'INSERT INTO load_changes (load_id, changed_by, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)',
       [load.id, req.session.user.username, 'yard_drop', '', `Dropped at yard — $${YARD_RETURN_FEE} empty-return amount not paid on this load`]
     );
+    await safeSyncLoad(load.id);
   }
   res.redirect(req.get('Referrer') || '/loads');
 });
@@ -945,6 +966,7 @@ router.post('/:id/yard-undrop', requireLogin, requireAdmin, async (req, res) => 
     'INSERT INTO load_changes (load_id, changed_by, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)',
     [req.params.id, req.session.user.username, 'yard_drop', 'At yard', 'Yard drop undone by owner']
   );
+  await safeSyncLoad(req.params.id);
   res.redirect(req.get('Referrer') || '/loads');
 });
 
@@ -1000,6 +1022,7 @@ router.post('/:id/evidence', requireLogin, uploadMem.single('photo'), async (req
         const saved = await saveEvidence(prev.rows[0].id, 'empty_in', req.file, req.session.user.username);
         await applyTicketMoney(prev.rows[0], 'empty_in', saved.extracted, req.session.user.username);
         await advanceProgress(prev.rows[0]);
+        await safeSyncLoad(prev.rows[0].id);
         filed = true;
       }
     }
@@ -1010,6 +1033,7 @@ router.post('/:id/evidence', requireLogin, uploadMem.single('photo'), async (req
     const saved = await saveEvidence(existing.rows[0].id, stage, req.file, req.session.user.username);
     await applyTicketMoney(existing.rows[0], stage, saved.extracted, req.session.user.username);
     await advanceProgress(existing.rows[0]);
+    await safeSyncLoad(existing.rows[0].id);
   }
   res.redirect(req.get('Referrer') || '/loads');
 });
@@ -1402,6 +1426,18 @@ router.post('/prepulls/:id/approve', requireLogin, requireAdmin, async (req, res
          VALUES ($1,$2,'prepull',$3,$4)`,
         [p.load_id, req.session.user.username, String(oldV), String(newV)]);
     }
+  }
+  // Transaction layer: the approved piece syncs, and so does the
+  // load it belongs to (its piece drivers / yard clear may have
+  // just changed).
+  await safeSyncPrepull(p.id);
+  if (p.load_id) await safeSyncLoad(p.load_id);
+  if (p.kind === 'empty_return') {
+    const yl = await query(
+      'SELECT id FROM loads WHERE yard_drop = TRUE AND UPPER(container_no) = $1 ORDER BY id DESC LIMIT 1',
+      [String(p.container_no).toUpperCase()]
+    );
+    if (yl.rows.length) await safeSyncLoad(yl.rows[0].id);
   }
   res.redirect(req.get('Referrer') || '/loads');
 });
