@@ -114,6 +114,37 @@ async function ensureLines(weekISO, weekEndISO) {
        AND NOT EXISTS (SELECT 1 FROM invoice_lines il WHERE il.load_id = l.id)`,
     [weekISO, weekEndISO]
   );
+  // Refresh (2026-12-06 print fix): a claim line is a one-time COPY of
+  // its load, so a load money correction made after the line was
+  // created (e.g. the Dec 4 overweight fixes) never reached the claim
+  // — wk 2026-11-29 under-claimed $75 on HLBU9729087 and $75 on
+  // CXRU1534198, whose lines froze at overweight 0. An auto line now
+  // tracks its load until a human takes it over: the refresh touches
+  // only lines of THIS week that (a) came from a load, (b) were never
+  // edited through the line-edit form (manually_edited), (c) have no
+  // payment recorded, and (d) belong to a week not yet marked sent.
+  // Fenced like the downtime read in settlement: any failure (the
+  // flag column not deployed yet, etc.) skips the refresh silently
+  // and the page renders exactly as before.
+  try {
+    const wk = await query('SELECT sent_at FROM invoice_weeks WHERE week_start = $1', [weekISO]);
+    if (!wk.rows.length || !wk.rows[0].sent_at) {
+      await query(
+        `UPDATE invoice_lines il
+            SET description = l.delivery, rate = l.rate, return_fee = l.return_fee,
+                prepull = l.prepull, reefer = l.reefer,
+                detention = CASE WHEN l.detention_status IN ('pending','rejected') THEN 0 ELSE l.detention END,
+                overweight = l.overweight, fsc = l.fsc
+          FROM loads l
+          WHERE il.load_id = l.id AND il.claim_week = $1
+            AND il.manually_edited IS NOT TRUE
+            AND NOT EXISTS (SELECT 1 FROM invoice_payments p WHERE p.line_id = il.id)`,
+        [weekISO]
+      );
+    }
+  } catch (e) {
+    console.error('invoice line refresh skipped:', e.message);
+  }
 }
 
 async function buildInvoice(weekISO) {
@@ -741,6 +772,12 @@ router.post('/lines/:id/edit', async (req, res) => {
        num(req.body.prepull), num(req.body.reefer), num(req.body.detention),
        num(req.body.overweight), num(req.body.fsc), req.params.id]
     );
+    // A hand edit makes the line the owner's own: the ensureLines
+    // refresh must never stomp it afterwards. Separate fenced write
+    // so the flag can never fail the edit itself.
+    try {
+      await query('UPDATE invoice_lines SET manually_edited = TRUE WHERE id = $1', [req.params.id]);
+    } catch (e) { /* flag column not deployed yet — the edit still stands */ }
     res.redirect(driverBack(week, driverId));
   } catch (e) {
     console.error('invoice line edit failed:', e);
