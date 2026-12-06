@@ -893,3 +893,70 @@ ON CONFLICT (truck_number, item_key) DO NOTHING;
 -- abort lesson — nothing above this block is touched.
 ALTER TABLE loads ADD COLUMN IF NOT EXISTS confirm_memo TEXT;
 ALTER TABLE loads ADD COLUMN IF NOT EXISTS confirmed_without_tickets BOOLEAN NOT NULL DEFAULT FALSE;
+
+
+-- Transaction layer — TRANSACTION-SPLIT model (Eric, decided
+-- 2026-12-06) — APPEND TO THE END of schema.sql when this build is
+-- deployed. Additive only, like every prior addition. (The
+-- 2026-11-28 transaction-model schema was never deployed; this
+-- table is created here for the first time, in the new shape.)
+-- One row = one transaction: a round trip is load_out + delivery +
+-- closing + empty_return rows; a standalone job is one 'standalone'
+-- row; a cross-driver prepulls row is one load_out/empty_return row
+-- with source='prepull'; an owner-entered claim line is one
+-- 'manual' row. Money columns are itemized on every row. The
+-- carve_* columns record each delivery/closing row's share of the
+-- $75 + $60 carve-out, per component, so the claim view can fold
+-- the carve back into PierLink's leg format exactly. help_ins is a
+-- MEMO column ($7.50 per counted leg) and is never part of a total.
+-- week_start is the Sunday of txn_date, computed in JS at sync
+-- time — deliberately NOT computed in SQL (the 2026-11-28
+-- ensureLines incident: date arithmetic inside INSERT...SELECT
+-- broke both invoice pages while the mocked harness passed).
+CREATE TABLE IF NOT EXISTS transactions (
+  id SERIAL PRIMARY KEY,
+  load_id INTEGER REFERENCES loads(id) ON DELETE CASCADE,
+  prepull_id INTEGER REFERENCES prepulls(id) ON DELETE SET NULL,
+  source TEXT NOT NULL DEFAULT 'load' CHECK (source IN ('load','manual','prepull')),
+  type TEXT NOT NULL CHECK (type IN ('load_out','delivery','closing','empty_return','standalone','manual')),
+  container_no TEXT,
+  driver_id INTEGER NOT NULL REFERENCES drivers(id),
+  truck_number TEXT,
+  delivery TEXT,
+  txn_date DATE,
+  week_start DATE,
+  rate NUMERIC(10,2) NOT NULL DEFAULT 0,
+  return_fee NUMERIC(10,2) NOT NULL DEFAULT 0,
+  prepull NUMERIC(10,2) NOT NULL DEFAULT 0,
+  reefer NUMERIC(10,2) NOT NULL DEFAULT 0,
+  detention NUMERIC(10,2) NOT NULL DEFAULT 0,
+  overweight NUMERIC(10,2) NOT NULL DEFAULT 0,
+  fsc NUMERIC(10,2) NOT NULL DEFAULT 0,
+  yard_fee NUMERIC(10,2) NOT NULL DEFAULT 0,
+  carve_rate NUMERIC(10,2) NOT NULL DEFAULT 0,
+  carve_return_fee NUMERIC(10,2) NOT NULL DEFAULT 0,
+  carve_prepull NUMERIC(10,2) NOT NULL DEFAULT 0,
+  carve_reefer NUMERIC(10,2) NOT NULL DEFAULT 0,
+  carve_overweight NUMERIC(10,2) NOT NULL DEFAULT 0,
+  carve_fsc NUMERIC(10,2) NOT NULL DEFAULT 0,
+  carve_yard_fee NUMERIC(10,2) NOT NULL DEFAULT 0,
+  help_ins NUMERIC(10,2) NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','counted')),
+  confirm_state TEXT NOT NULL DEFAULT 'unconfirmed' CHECK (confirm_state IN ('unconfirmed','confirmed','memo_closed')),
+  confirm_memo TEXT,
+  confirmed_by TEXT,
+  confirmed_at TIMESTAMPTZ,
+  manually_edited BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS transactions_load_type_uq
+  ON transactions (load_id, type) WHERE source = 'load';
+CREATE UNIQUE INDEX IF NOT EXISTS transactions_prepull_type_uq
+  ON transactions (prepull_id, type) WHERE source = 'prepull';
+CREATE INDEX IF NOT EXISTS transactions_week_driver_idx
+  ON transactions (week_start, driver_id);
+CREATE INDEX IF NOT EXISTS transactions_container_idx
+  ON transactions (container_no);
+CREATE INDEX IF NOT EXISTS transactions_open_idx
+  ON transactions (status, confirm_state);
