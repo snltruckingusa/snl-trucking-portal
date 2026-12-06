@@ -29,7 +29,8 @@
     else if (p.startsWith('/loads') || p.startsWith('/fuel') || p.startsWith('/receipts') || p.startsWith('/settlement/mpg')) { sec = 'loads'; subs = [ ['group', 'LOADS'], ['/loads/new', 'New/Add', 'pair'], ['/loads', 'Record', 'pair'], ['group', 'FUEL'], ['/fuel/new', 'New/Add', 'pair'], ['/fuel', 'Record', 'pair'], ['/settlement/mpg', 'MPG'], ['/receipts', 'Receipts'] ]; }
     else if (p.startsWith('/calendar')) { sec = 'calendar'; subs = [ ['/calendar', 'Shared Calendar'] ]; }
     else if (p.startsWith('/training')) { sec = 'training'; subs = [ ['/training', 'Training'] ]; }
-    else if (p.startsWith('/settlement')) { sec = 'settlement'; subs = [ ['/settlement', 'Weekly Settlement'], ['/settlement/trace', 'Trace'] ]; }
+    else if (p.startsWith('/settlement')) { sec = 'settlement'; subs = [ ['/settlement', 'Weekly Settlement'], ['/settlement/trace', 'Trace'], ['/transactions', 'Transactions'] ]; }
+    else if (p.startsWith('/transactions')) { sec = 'settlement'; subs = [ ['/settlement', 'Weekly Settlement'], ['/settlement/trace', 'Trace'], ['/transactions', 'Transactions'] ]; }
     else if (p.startsWith('/invoice')) { sec = 'invoice'; subs = [ ['/invoice', 'Weekly Claim'] ]; }
     else if (p.startsWith('/ar')) { sec = 'ar'; subs = [ ['/ar', 'Receivables'] ]; }
     else if (p.startsWith('/ap')) { sec = 'ap'; subs = [ ['/ap', 'Payables'] ]; }
