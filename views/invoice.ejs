@@ -227,6 +227,40 @@ Claims are independent of driver settlement. Unpaid balances carry into the next
 </div>
 <% }) %>
 
+<% if (shownBlocks.length) { %>
+  <style>
+    /* Actions panel (Dec 6, 2026): the claim-line Actions form lives
+       in a fixed right-side panel instead of expanding inside the
+       invoice table, where the narrow last column clipped its fields
+       and buttons ("Record paid", "Save claim" were cut off). Same
+       forms, same fields, same POSTs — only their home moved. Same
+       push mechanism as the loads edit panel: while the panel is
+       open the shell grows by the panel width (1280 + 420 = 1700)
+       so the panel takes its own space beside the table and the
+       center list is never squeezed. top/height follow the sticky
+       header (--topbar-h). */
+    .edit-panel { position: fixed; top: var(--topbar-h, 94px); right: max(0px, calc((100vw - 1700px) / 2)); width: 420px; max-width: 92vw; height: calc(100vh - var(--topbar-h, 94px)); overflow-y: auto; background: #fff; border-left: 1.5px solid #b9c8d8; box-shadow: -6px 0 24px rgba(15,42,74,.18); z-index: 80; padding: 14px 16px 20px; box-sizing: border-box; }
+    .edit-panel[hidden] { display: none; }
+    body.panel-open .shell { max-width: 1700px; padding-right: 420px; box-sizing: border-box; }
+    .shell { transition: max-width .25s ease, padding-right .25s ease; }
+    .edit-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; margin-bottom: 10px; }
+    .edit-panel-title { font-size: 16px; font-weight: 700; }
+    .edit-panel-close { font-size: 15px; line-height: 1; }
+    .edit-panel-body[hidden] { display: none; }
+    @media print { .edit-panel { display: none !important; } }
+  </style>
+  <div class="edit-panel" id="actions-panel" hidden>
+    <div class="edit-panel-head">
+      <span class="edit-panel-title" id="actions-panel-title">Claim line</span>
+      <button type="button" class="btn small secondary edit-panel-close" id="actions-panel-close" aria-label="Close actions panel">&times;</button>
+    </div>
+    <% shownBlocks.forEach(function(b){ %>
+    <% b.prevLines.forEach(function(l){ %><%- include('partials/invoice-line-actions', { l: l, weekISO: weekISO, inPanel: true }) %><% }) %>
+    <% b.weekLines.forEach(function(l){ %><%- include('partials/invoice-line-actions', { l: l, weekISO: weekISO, inPanel: true }) %><% }) %>
+    <% }) %>
+  </div>
+<% } %>
+
 <% if (view === 'home' || view === 'all') { %>
 <div class="card">
   <h2>Totals</h2>
@@ -254,5 +288,41 @@ Claims are independent of driver settlement. Unpaid balances carry into the next
   <p class="notice">Advance: balance before this invoice <%= money(week.advance_before) %> → <%= money(Math.max(0, Number(week.advance_before) - Number(week.advance_deduct))) %> left after the deduction.</p>
   <% } %>
 </div>
+<% } %>
+<% if (shownBlocks.length) { %>
+<script>
+(function(){
+  // Actions pane script (Dec 6, 2026): sits AFTER all pane markup —
+  // a script that runs before its pane exists never binds (the fuel
+  // View bug). One panel, one body per claim line; the row's Actions
+  // button only chooses which body is shown. Esc or × closes and
+  // the shell returns to its normal width.
+  var panel = document.getElementById('actions-panel');
+  if (!panel) return;
+  var title = document.getElementById('actions-panel-title');
+  var bodies = panel.querySelectorAll('[data-actions-panel]');
+  function showActions(id, label) {
+    for (var i = 0; i < bodies.length; i++) {
+      bodies[i].hidden = String(bodies[i].getAttribute('data-actions-panel')) !== String(id);
+    }
+    if (title) title.textContent = label ? ('Actions — ' + label) : 'Claim line';
+    panel.hidden = false;
+    document.body.classList.add('panel-open');
+    panel.scrollTop = 0;
+  }
+  function hideActions() { panel.hidden = true; document.body.classList.remove('panel-open'); }
+  var closeBtn = document.getElementById('actions-panel-close');
+  if (closeBtn) closeBtn.addEventListener('click', hideActions);
+  var btns = document.querySelectorAll('[data-actions-open]');
+  for (var j = 0; j < btns.length; j++) {
+    btns[j].addEventListener('click', function(){
+      showActions(this.getAttribute('data-actions-open'), this.getAttribute('data-actions-label'));
+    });
+  }
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && !panel.hidden) hideActions();
+  });
+})();
+</script>
 <% } %>
 <%- include('partials/footer') %>
