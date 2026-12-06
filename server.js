@@ -122,6 +122,7 @@ app.use('/', require('./routes/auth'));
 app.use('/', require('./routes/search'));
 app.use('/drivers', require('./routes/drivers'));
 app.use('/loads', require('./routes/loads'));
+app.use('/transactions', require('./routes/transactions'));
 app.use('/fuel', require('./routes/fuel'));
 app.use('/receipts', require('./routes/receipts'));
 app.use('/', require('./routes/trace'));
