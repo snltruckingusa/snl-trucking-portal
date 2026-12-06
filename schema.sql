@@ -960,3 +960,5 @@ CREATE INDEX IF NOT EXISTS transactions_container_idx
   ON transactions (container_no);
 CREATE INDEX IF NOT EXISTS transactions_open_idx
   ON transactions (status, confirm_state);
+
+ALTER TABLE invoice_lines ADD COLUMN IF NOT EXISTS manually_edited BOOLEAN NOT NULL DEFAULT FALSE;
