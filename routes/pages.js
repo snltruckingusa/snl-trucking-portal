@@ -238,9 +238,41 @@ router.get('/', requireLogin, async (req, res) => {
     [wsISO, weISO]
   );
   const receipts = await query(
-    'SELECT COALESCE(SUM(amount),0) AS total FROM receipts WHERE receipt_date >= $1 AND receipt_date <= $2',
+    'SELECT COALESCE(SUM(amount),0) AS total, COUNT(*) AS n FROM receipts WHERE receipt_date >= $1 AND receipt_date <= $2',
     [wsISO, weISO]
   );
+  // [home restructure - BEGIN] (Eric's home wireframe, Dec 6, 2026):
+  // last-week mirrors of the three queries above (same SQL, previous
+  // Sun-Sat range) for the This/Last Week Revenue toggle cards, plus
+  // the settlement engine's totals for the three cards the old
+  // dashboard did not carry (Insurance / Driver Pay Total / Company
+  // Net). computeWeek is the Settlement page's own function, so the
+  // cards can never disagree with the settlement. Guarded like the
+  // blocks below: the dashboard must never go down over stat cards.
+  const lastSummary = await query(
+    `SELECT COUNT(*) FILTER (WHERE status='confirmed') AS confirmed_n,
+            COUNT(*) FILTER (WHERE status='pending') AS pending_n,
+            COALESCE(SUM(${LOAD_MONEY_SQL}) FILTER (WHERE status='confirmed'),0) AS revenue
+     FROM loads WHERE load_date >= $1 AND load_date <= $2`,
+    [lastWsISO, lastWeISO]
+  );
+  const lastFuel = await query(
+    'SELECT COALESCE(SUM(cost),0) AS fuel_cost FROM fuel WHERE fuel_date >= $1 AND fuel_date <= $2',
+    [lastWsISO, lastWeISO]
+  );
+  const lastReceipts = await query(
+    'SELECT COALESCE(SUM(amount),0) AS total, COUNT(*) AS n FROM receipts WHERE receipt_date >= $1 AND receipt_date <= $2',
+    [lastWsISO, lastWeISO]
+  );
+  let weekStats = null, lastWeekStats = null;
+  try {
+    const { computeWeek } = require('./settlement');
+    weekStats = await computeWeek(wsISO, null);
+    lastWeekStats = await computeWeek(lastWsISO, null);
+  } catch (e) {
+    console.error('dashboard: week stats unavailable -', e.message);
+  }
+  // [home restructure - END]
   const pending = await query(
     `SELECT l.*, d.name AS driver_name FROM loads l JOIN drivers d ON d.id = l.driver_id
      WHERE l.status = 'pending' ORDER BY l.load_date DESC LIMIT 20`
@@ -335,6 +367,11 @@ router.get('/', requireLogin, async (req, res) => {
     .map(l => ({ ...checklistRow(l, l.driver_name, allCounts), missing: missingFor(l, allCounts) }))
     .filter(x => x.missing.length)
     .slice(0, 20);
+  // [home restructure] Driver Schedule rows: the same recent loads and
+  // the same evidence counts, shaped by the same checklistRow helper —
+  // the schedule is the full list; Missing evidence above is its
+  // missing-only filter.
+  const scheduleRows = recentAll.rows.map(l => checklistRow(l, l.driver_name, allCounts));
   // Closed-without-evidence box (Eric, 2026-11-30): waived loads do not
   // vanish — they stay managed here in the same checklist table,
   // newest close-out first, each one reversible if its paper ever
@@ -360,8 +397,13 @@ router.get('/', requireLogin, async (req, res) => {
   // itself. Guarded: the dashboard must never go down over this.
   let paneLoads = {}, paneEvidence = {}, paneChanges = {}, paneTrucks = [];
   try {
-    const paneIds = [...new Set([...missingEvidence.map(x => x.load.id), ...waivedLoads.map(x => x.load.id)])];
+    // [home restructure] The pane also serves the Driver Schedule and
+    // the Pending Loads / Pending Empty rows, so their loads join the
+    // pane set (same queries, wider ANY($1) list).
+    const paneIds = [...new Set([...missingEvidence.map(x => x.load.id), ...waivedLoads.map(x => x.load.id), ...recentAll.rows.map(l => l.id), ...pending.rows.map(l => l.id)])];
     [...missingEvidence, ...waivedLoads].forEach(x => { paneLoads[x.load.id] = x.load; });
+    recentAll.rows.forEach(l => { if (!paneLoads[l.id]) paneLoads[l.id] = l; });
+    pending.rows.forEach(l => { if (!paneLoads[l.id]) paneLoads[l.id] = l; });
     if (paneIds.length) {
       const ev = await query('SELECT id, load_id, stage, extracted, created_at FROM load_evidence WHERE load_id = ANY($1) ORDER BY created_at', [paneIds]);
       for (const row of ev.rows) {
@@ -389,6 +431,10 @@ router.get('/', requireLogin, async (req, res) => {
     idleDrivers: idleDrivers.rows, expiringDocs: expiringDocs.rows, mpgFlags: mpgFlags.rows,
     maintDue,
     missingEvidence, waivedLoads, stageLabels: STAGE_LABELS, siteMessages, vehicleMap,
+    scheduleRows, weekStats, lastWeekStats,
+    lastSummary: lastSummary.rows[0], lastFuelCost: parseFloat(lastFuel.rows[0].fuel_cost),
+    lastReceiptsTotal: parseFloat(lastReceipts.rows[0].total), lastReceiptsCount: parseInt(lastReceipts.rows[0].n, 10),
+    receiptsCount: parseInt(receipts.rows[0].n, 10),
     paneLoads, paneEvidence, paneChanges, paneTrucks,
     deliveryParts, pendingDelivery, pendingReturns,
   });
