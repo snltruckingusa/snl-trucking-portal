@@ -70,8 +70,8 @@
       <div class="hr-group">Job Status <span class="cnt" title="Pending entries"><%= summary.pending_n %></span></div>
       <button type="button" class="hr-item" data-rail-target="blk-schedule">Driver schedule <span class="cnt"><%= schedDriverN %></span></button>
       <button type="button" class="hr-item strong" data-rail-target="blk-pending-loads">Pending Loads <span class="cnt"><%= pendingDelivery.length %></span></button>
-      <button type="button" class="hr-item strong" data-rail-target="blk-pending-empty">Pending Empty <span class="cnt<%= pendingReturns.some(function (x) { return x.waitDays > 3; }) ? ' alert' : '' %>"><%= pendingReturns.length %></span></button>
       <button type="button" class="hr-item" data-rail-target="blk-pending-evidences">Pending Evidences <span class="cnt<%= missingEvidence.length ? ' alert' : '' %>"><%= missingEvidence.length %></span></button>
+      <button type="button" class="hr-item strong" data-rail-target="blk-pending-empty">Pending Empty <span class="cnt<%= pendingReturns.some(function (x) { return x.waitDays > 3; }) ? ' alert' : '' %>"><%= pendingReturns.length %></span></button>
       <div class="hr-group">Checklists</div>
       <button type="button" class="hr-item" data-rail-target="blk-checklists" data-rail-box="chk-truck">Truck Document <span class="cnt"><%= truckDocs.length %></span></button>
       <button type="button" class="hr-item" data-rail-target="blk-checklists" data-rail-box="chk-driver">Driver Document <span class="cnt"><%= driverDocs.length %></span></button>
@@ -151,26 +151,6 @@
         <% } %>
       </section>
 
-      <section class="card home-block" id="blk-pending-empty" data-home-block>
-        <h2>Pending Empty</h2>
-        <% if (!pendingReturns.length) { %><p class="notice">No empty returns waiting.</p><% } else { %>
-        <div class="table-wrap"><table>
-          <tr><th>Driver</th><th>Container</th><th>Delivery → Terminal</th><th>Delivered</th><th>Waiting</th><th>Amount (후반)</th><th></th></tr>
-          <% pendingReturns.forEach(function (x) { var l = x.load; %>
-          <tr>
-            <td><%= x.driver_name %></td>
-            <td><%= l.container_no || '' %></td>
-            <td><%= x.city || x.company || '' %> → Terminal<% if (l.yard_drop) { %> (야드 대기)<% } %></td>
-            <td><%= x.deliveredISO %></td>
-            <td class="<%= x.waitDays > 3 ? 'length-late' : '' %>"><% if (x.waitDays <= 0) { %>오늘<% } else { %><%= x.waitDays %>일째<% } %><% if (x.waitDays >= 3) { %> <span class="badge flag">지연</span><% } %></td>
-            <td class="num"><% if (x.leg2 === null) { %><span class="badge">전액 지급됨</span><% } else { %><%= money(x.leg2) %><% } %></td>
-            <td><button type="button" class="btn small secondary" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>">View</button></td>
-          </tr>
-          <% }) %>
-        </table></div>
-        <% } %>
-      </section>
-
       <section class="card home-block" id="blk-pending-evidences" data-home-block>
         <h2>Pending Evidences</h2>
     <h3>Missing evidence (last 3 weeks)</h3>
@@ -224,6 +204,26 @@
       </tbody>
     </table></div>
     <% } %>
+      </section>
+
+      <section class="card home-block" id="blk-pending-empty" data-home-block>
+        <h2>Pending Empty</h2>
+        <% if (!pendingReturns.length) { %><p class="notice">No empty returns waiting.</p><% } else { %>
+        <div class="table-wrap"><table>
+          <tr><th>Driver</th><th>Container</th><th>Delivery → Terminal</th><th>Delivered</th><th>Waiting</th><th>Amount (후반)</th><th></th></tr>
+          <% pendingReturns.forEach(function (x) { var l = x.load; %>
+          <tr>
+            <td><%= x.driver_name %></td>
+            <td><%= l.container_no || '' %></td>
+            <td><%= x.city || x.company || '' %> → Terminal<% if (l.yard_drop) { %> (야드 대기)<% } %></td>
+            <td><%= x.deliveredISO %></td>
+            <td class="<%= x.waitDays > 3 ? 'length-late' : '' %>"><% if (x.waitDays <= 0) { %>오늘<% } else { %><%= x.waitDays %>일째<% } %><% if (x.waitDays >= 3) { %> <span class="badge flag">지연</span><% } %></td>
+            <td class="num"><% if (x.leg2 === null) { %><span class="badge">전액 지급됨</span><% } else { %><%= money(x.leg2) %><% } %></td>
+            <td><button type="button" class="btn small secondary" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>">View</button></td>
+          </tr>
+          <% }) %>
+        </table></div>
+        <% } %>
       </section>
 
       <section class="card home-block" id="blk-checklists" data-home-block>
