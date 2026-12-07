@@ -367,11 +367,56 @@ router.get('/', requireLogin, async (req, res) => {
     .map(l => ({ ...checklistRow(l, l.driver_name, allCounts), missing: missingFor(l, allCounts) }))
     .filter(x => x.missing.length)
     .slice(0, 20);
-  // [home restructure] Driver Schedule rows: the same recent loads and
-  // the same evidence counts, shaped by the same checklistRow helper —
-  // the schedule is the full list; Missing evidence above is its
-  // missing-only filter.
-  const scheduleRows = recentAll.rows.map(l => checklistRow(l, l.driver_name, allCounts));
+  // [driver-schedule-today - BEGIN] (Dec 7, 2026): the Driver
+  // Schedule is TODAY's work board — one row per active driver —
+  // not the last-3-weeks load list it started as. A driver's tasks
+  // today are:
+  //   (a) loads dated today (any status; loads are hard-deleted,
+  //       so there is no deleted status to exclude),
+  //   (b) earlier loads still in flight (progress 'scheduled' or
+  //       'picked') — the delivery is still owed today, e.g. a
+  //       Friday load-out held for a Monday delivery, and
+  //   (c) loads delivered before today whose empty is still out —
+  //       the exact outstanding-empty predicate the Pending Empty
+  //       block above uses (status 'pending' AND progress
+  //       'delivered'); the return is today's task.
+  // A driver with no task gets one placeholder row, so the board
+  // always shows the whole roster. Rows follow the roster order
+  // (the same active-drivers query as the Drivers roster below);
+  // a driver's tasks are ordered by load_date.
+  const schedRoster = (await query("SELECT * FROM drivers WHERE active = TRUE ORDER BY name")).rows;
+  const schedLoads = (await query(
+    `SELECT l.*, d.name AS driver_name FROM loads l JOIN drivers d ON d.id = l.driver_id
+     WHERE l.load_date = $1
+        OR (l.load_date < $1 AND l.progress IN ('scheduled', 'picked'))
+        OR (l.status = 'pending' AND l.progress = 'delivered'
+            AND COALESCE(l.delivered_on, l.load_date)::date < $1::date)
+     ORDER BY l.load_date, l.id`,
+    [today]
+  )).rows;
+  const schedCounts = await evidenceCounts(schedLoads.map(l => l.id));
+  const schedByDriver = {};
+  schedLoads.forEach(l => {
+    if (!schedByDriver[l.driver_id]) schedByDriver[l.driver_id] = [];
+    schedByDriver[l.driver_id].push(l);
+  });
+  const [tY, tM, tD] = today.split('-');
+  const todayLabel = parseInt(tM, 10) + '/' + parseInt(tD, 10) + '/' + tY;
+  const scheduleRows = [];
+  schedRoster.forEach(d => {
+    const tasks = schedByDriver[d.id] || [];
+    if (!tasks.length) {
+      scheduleRows.push({
+        load: null, driver_name: d.name, company: '', city: '',
+        checks: { load_out: 'na', pod: 'na', empty_in: 'na' },
+        placeholder: true, date_label: todayLabel,
+      });
+    } else {
+      tasks.forEach(l => scheduleRows.push(checklistRow(l, l.driver_name, schedCounts)));
+    }
+  });
+  const scheduleDrivers = schedRoster.length;
+  // [driver-schedule-today - END]
   // Closed-without-evidence box (Eric, 2026-11-30): waived loads do not
   // vanish — they stay managed here in the same checklist table,
   // newest close-out first, each one reversible if its paper ever
@@ -400,10 +445,11 @@ router.get('/', requireLogin, async (req, res) => {
     // [home restructure] The pane also serves the Driver Schedule and
     // the Pending Loads / Pending Empty rows, so their loads join the
     // pane set (same queries, wider ANY($1) list).
-    const paneIds = [...new Set([...missingEvidence.map(x => x.load.id), ...waivedLoads.map(x => x.load.id), ...recentAll.rows.map(l => l.id), ...pending.rows.map(l => l.id)])];
+    const paneIds = [...new Set([...missingEvidence.map(x => x.load.id), ...waivedLoads.map(x => x.load.id), ...recentAll.rows.map(l => l.id), ...pending.rows.map(l => l.id), ...scheduleRows.filter(x => x.load).map(x => x.load.id)])];
     [...missingEvidence, ...waivedLoads].forEach(x => { paneLoads[x.load.id] = x.load; });
     recentAll.rows.forEach(l => { if (!paneLoads[l.id]) paneLoads[l.id] = l; });
     pending.rows.forEach(l => { if (!paneLoads[l.id]) paneLoads[l.id] = l; });
+    scheduleRows.forEach(x => { if (x.load && !paneLoads[x.load.id]) paneLoads[x.load.id] = x.load; });
     if (paneIds.length) {
       const ev = await query('SELECT id, load_id, stage, extracted, created_at FROM load_evidence WHERE load_id = ANY($1) ORDER BY created_at', [paneIds]);
       for (const row of ev.rows) {
@@ -431,7 +477,7 @@ router.get('/', requireLogin, async (req, res) => {
     idleDrivers: idleDrivers.rows, expiringDocs: expiringDocs.rows, mpgFlags: mpgFlags.rows,
     maintDue,
     missingEvidence, waivedLoads, stageLabels: STAGE_LABELS, siteMessages, vehicleMap,
-    scheduleRows, weekStats, lastWeekStats,
+    scheduleRows, scheduleDrivers, weekStats, lastWeekStats,
     lastSummary: lastSummary.rows[0], lastFuelCost: parseFloat(lastFuel.rows[0].fuel_cost),
     lastReceiptsTotal: parseFloat(lastReceipts.rows[0].total), lastReceiptsCount: parseInt(lastReceipts.rows[0].n, 10),
     receiptsCount: parseInt(receipts.rows[0].n, 10),
