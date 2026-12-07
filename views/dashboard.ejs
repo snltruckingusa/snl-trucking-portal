@@ -18,6 +18,7 @@
   var lastRecN = (typeof lastReceiptsCount !== 'undefined') ? lastReceiptsCount : 0;
   var recN = (typeof receiptsCount !== 'undefined') ? receiptsCount : 0;
   var schedRows = (typeof scheduleRows !== 'undefined' && scheduleRows) ? scheduleRows : [];
+  var schedDriverN = (typeof scheduleDrivers !== 'undefined' && scheduleDrivers) ? scheduleDrivers : schedRows.length;
   // Documents split for the two checklist boxes: vehicle
   // registrations are the truck documents; everything else in the
   // expiring list belongs to a driver.
@@ -67,7 +68,7 @@
     <aside class="home-rail" aria-label="Home sections">
       <button type="button" class="hr-home-btn" data-rail-home="1">Home</button>
       <div class="hr-group">Job Status <span class="cnt" title="Pending entries"><%= summary.pending_n %></span></div>
-      <button type="button" class="hr-item" data-rail-target="blk-schedule">Driver schedule <span class="cnt"><%= schedRows.length %></span></button>
+      <button type="button" class="hr-item" data-rail-target="blk-schedule">Driver schedule <span class="cnt"><%= schedDriverN %></span></button>
       <button type="button" class="hr-item strong" data-rail-target="blk-pending-loads">Pending Loads <span class="cnt"><%= pendingDelivery.length %></span></button>
       <button type="button" class="hr-item strong" data-rail-target="blk-pending-empty">Pending Empty <span class="cnt<%= pendingReturns.some(function (x) { return x.waitDays > 3; }) ? ' alert' : '' %>"><%= pendingReturns.length %></span></button>
       <button type="button" class="hr-item" data-rail-target="blk-pending-evidences">Pending Evidences <span class="cnt<%= missingEvidence.length ? ' alert' : '' %>"><%= missingEvidence.length %></span></button>
@@ -96,10 +97,18 @@
 
       <section class="card home-block" id="blk-schedule" data-home-block>
         <h2>Driver Schedule</h2>
-        <% if (!schedRows.length) { %><p class="notice">No loads in the last 3 weeks.</p><% } else { %>
+        <% if (!schedRows.length) { %><p class="notice">No active drivers.</p><% } else { %>
         <div class="table-wrap"><table>
           <tr><th>Date</th><th>Driver</th><th>ctn#</th><th>Pickup</th><th>Delivery</th><th>Empty-In</th><th>Pod</th><th>Load-Out</th><th></th></tr>
           <% schedRows.forEach(function (x) { var l = x.load; %>
+          <% if (x.placeholder) { %>
+          <tr>
+            <td style="white-space:nowrap"><%= x.date_label || '' %></td>
+            <td><%= (x.driver_name || '').split(' ')[0] %></td>
+            <td colspan="6" class="notice">No schedule today</td>
+            <td></td>
+          </tr>
+          <% } else { %>
           <tr>
             <td style="white-space:nowrap"><%= shortDate(l.load_date) %></td>
             <td><%= (x.driver_name || '').split(' ')[0] %></td>
@@ -111,6 +120,7 @@
             <td style="text-align:center"><%- evCell(x.checks.load_out) %></td>
             <td><button type="button" class="btn small secondary" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>">View</button></td>
           </tr>
+          <% } %>
           <% }) %>
         </table></div>
         <% } %>
