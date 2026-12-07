@@ -3,83 +3,167 @@
 <% if (isAdmin) { %><h1>Dashboard</h1><% } %>
 
 <% if (isAdmin) { %>
-  <div class="card">
-    <h2>To check today (<%= today %>)</h2>
+<%
+  // [home restructure - BEGIN] (Eric's home wireframe, Dec 6, 2026:
+  // left rail — Job Status / Checklists / Message — filters the
+  // center in place; center blocks in his order; row detail opens
+  // in the right View pane.) New route locals are all typeof-guarded
+  // so this view also renders against the previous route — deploy
+  // order between route and view does not matter.
+  var HS = (typeof weekStats !== 'undefined' && weekStats) ? weekStats.totals : null;
+  var LS = (typeof lastWeekStats !== 'undefined' && lastWeekStats) ? lastWeekStats.totals : null;
+  var lastRev = (typeof lastSummary !== 'undefined' && lastSummary) ? lastSummary.revenue : 0;
+  var lastFuelV = (typeof lastFuelCost !== 'undefined') ? lastFuelCost : 0;
+  var lastRecT = (typeof lastReceiptsTotal !== 'undefined') ? lastReceiptsTotal : 0;
+  var lastRecN = (typeof lastReceiptsCount !== 'undefined') ? lastReceiptsCount : 0;
+  var recN = (typeof receiptsCount !== 'undefined') ? receiptsCount : 0;
+  var schedRows = (typeof scheduleRows !== 'undefined' && scheduleRows) ? scheduleRows : [];
+  // Documents split for the two checklist boxes: vehicle
+  // registrations are the truck documents; everything else in the
+  // expiring list belongs to a driver.
+  var truckDocs = expiringDocs.filter(function (doc) { return doc.category === 'registration'; });
+  var driverDocs = expiringDocs.filter(function (doc) { return doc.category !== 'registration'; });
+  var newMsgN = (typeof siteMessages !== 'undefined' && siteMessages) ? siteMessages.filter(function (m) { return m.status === 'new'; }).length : 0;
+  var driverById = {}; var driverByTruck = {};
+  drivers.forEach(function (d) { driverById[d.id] = d; var tk = String(d.truck_number || '').replace(/#/g, '').trim(); if (tk && !driverByTruck[tk]) driverByTruck[tk] = d; });
+  function shortDate(d){ if (!d) return ''; var dt = new Date(d); return (dt.getMonth() + 1) + '/' + dt.getDate() + '/' + dt.getFullYear(); }
+  function evCell(state){ if (state === 'have') return '<span class="ev-ok">✓</span>'; if (state === 'missing') return '<span class="ev-x">X</span>'; return '<span class="ev-na">—</span>'; }
+%>
+  <style>
+    /* Home restructure (Eric's wireframe, Dec 6, 2026). */
+    .home-layout { display: flex; gap: 18px; align-items: flex-start; }
+    .home-rail { width: 210px; flex: none; position: sticky; top: calc(var(--topbar-h, 94px) + 12px); background: var(--ds-surface, #fff); border: 1px solid var(--ds-line, #dde3e9); border-radius: var(--ds-radius, 12px); box-shadow: var(--ds-shadow, 0 1px 2px rgba(18,34,47,.06), 0 4px 14px rgba(18,34,47,.05)); padding: 12px 10px 14px; box-sizing: border-box; }
+    .hr-home-btn { display: block; width: 100%; text-align: left; background: none; border: none; font-family: var(--ds-font-head); font-size: 16px; font-weight: 800; color: var(--ds-navy, #12222f); padding: 2px 8px 6px; cursor: pointer; box-sizing: border-box; }
+    .hr-group { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--ds-ink3, #8a97a3); margin: 14px 6px 4px; }
+    .hr-group .cnt { font-size: 11.5px; font-weight: 700; background: var(--ds-chip, #eef2f5); color: var(--ds-ink2, #54626f); border-radius: 99px; padding: 2px 8px; letter-spacing: 0; }
+    .hr-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; background: none; border: none; padding: 9px 10px; border-radius: var(--ds-radius-sm, 9px); font: inherit; font-size: 14px; font-weight: 500; color: var(--ds-ink, #17222d); cursor: pointer; box-sizing: border-box; }
+    .hr-item:hover { background: var(--ds-surface2, #f6f8fa); }
+    .hr-item.active { background: var(--ds-accent-soft, #fdf0e4); font-weight: 700; box-shadow: inset 3px 0 0 var(--ds-accent, #e06a12); }
+    .hr-item.strong { font-weight: 700; }
+    .hr-item .cnt { flex: none; font-size: 11.5px; font-weight: 700; background: var(--ds-chip, #eef2f5); color: var(--ds-ink2, #54626f); border-radius: 99px; padding: 2px 8px; }
+    .hr-item .cnt.alert { background: var(--ds-bad-soft, #fbe9e9); color: var(--ds-bad, #c22f2f); }
+    .hr-standalone { margin-top: 14px; border-top: 1px solid var(--ds-line, #dde3e9); border-radius: 0; padding-top: 13px; }
+    .home-center { flex: 1; min-width: 0; }
+    .home-block { scroll-margin-top: calc(var(--topbar-h, 94px) + 12px); }
+    .rev-toggle { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .rev-btn { font-family: var(--ds-font-head); font-size: 14px; font-weight: 700; padding: 8px 20px; border-radius: 10px; border: 1.5px solid var(--ds-navy, #12222f); background: #fff; color: var(--ds-navy, #12222f); cursor: pointer; }
+    .rev-btn.active { background: var(--ds-navy, #12222f); color: #fff; }
+    .ev-ok { color: var(--ds-ok, #1c7c4d); font-weight: 700; }
+    .ev-x { color: var(--ds-bad, #c22f2f); font-weight: 700; }
+    .ev-na { color: var(--ds-ink3, #8a97a3); }
+    td.length-late { background: var(--ds-bad-soft, #fbe9e9); color: var(--ds-bad, #c22f2f); font-weight: 700; }
+    .chk-box { border: 1px solid var(--ds-line, #dde3e9); border-radius: var(--ds-radius-sm, 9px); margin-bottom: 10px; overflow: hidden; }
+    .chk-box:last-child { margin-bottom: 0; }
+    .chk-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; background: var(--ds-surface2, #f6f8fa); border: none; font: inherit; font-weight: 700; color: var(--ds-ink, #17222d); cursor: pointer; text-align: left; box-sizing: border-box; }
+    .chk-head .chk-fact { font-weight: 500; font-size: 13px; color: var(--ds-ink2, #54626f); }
+    .chk-head .cnt { margin-left: auto; flex: none; font-size: 11.5px; font-weight: 700; background: var(--ds-chip, #eef2f5); color: var(--ds-ink2, #54626f); border-radius: 99px; padding: 2px 8px; }
+    .chk-head .cnt.alert { background: var(--ds-bad-soft, #fbe9e9); color: var(--ds-bad, #c22f2f); }
+    .chk-detail { padding: 10px 14px 12px; }
+    .chk-detail[hidden] { display: none; }
+    @media (max-width: 900px) { .home-layout { flex-direction: column; } .home-rail { width: 100%; position: static; } }
+    @media print { .home-rail { display: none !important; } }
+  </style>
+  <div class="home-layout">
+    <aside class="home-rail" aria-label="Home sections">
+      <button type="button" class="hr-home-btn" data-rail-home="1">Home</button>
+      <div class="hr-group">Job Status <span class="cnt" title="Pending entries"><%= summary.pending_n %></span></div>
+      <button type="button" class="hr-item" data-rail-target="blk-schedule">Driver schedule <span class="cnt"><%= schedRows.length %></span></button>
+      <button type="button" class="hr-item strong" data-rail-target="blk-pending-loads">Pending Loads <span class="cnt"><%= pendingDelivery.length %></span></button>
+      <button type="button" class="hr-item strong" data-rail-target="blk-pending-empty">Pending Empty <span class="cnt<%= pendingReturns.some(function (x) { return x.waitDays > 3; }) ? ' alert' : '' %>"><%= pendingReturns.length %></span></button>
+      <button type="button" class="hr-item" data-rail-target="blk-pending-evidences">Pending Evidences <span class="cnt<%= missingEvidence.length ? ' alert' : '' %>"><%= missingEvidence.length %></span></button>
+      <div class="hr-group">Checklists</div>
+      <button type="button" class="hr-item" data-rail-target="blk-checklists" data-rail-box="chk-truck">Truck Document <span class="cnt"><%= truckDocs.length %></span></button>
+      <button type="button" class="hr-item" data-rail-target="blk-checklists" data-rail-box="chk-driver">Driver Document <span class="cnt"><%= driverDocs.length %></span></button>
+      <button type="button" class="hr-item" data-rail-target="blk-checklists" data-rail-box="chk-maint">Pending Maintenance <span class="cnt<%= maintDue.length ? ' alert' : '' %>"><%= maintDue.length %></span></button>
+      <button type="button" class="hr-item hr-standalone" data-rail-target="blk-message">Message<% if (newMsgN) { %> <span class="cnt alert"><%= newMsgN %> new</span><% } %></button>
+    </aside>
+    <div class="home-center">
 
-    <h3>Pending loads</h3>
-    <% if (!pending.length) { %><p class="notice">No pending loads.</p><% } else { %>
-    <% if (pendingDelivery.length) { %>
-    <h4>배달 진행 중</h4>
-    <div class="table-wrap"><table>
-      <tr><th>Date</th><th>Driver</th><th>Container</th><th>Pickup → Delivery</th><th>Amount (전반)</th><th></th></tr>
-      <% pendingDelivery.forEach(function(x){ var l = x.load; %>
-      <tr>
-        <td><%= fmtDate(l.load_date) %></td>
-        <td><%= x.driver_name %></td>
-        <td><%= l.container_no || '' %></td>
-        <td title="<%= l.delivery || '' %>"><%= l.pickup || '' %> → <% var dp = deliveryParts(l); %><%= dp.company ? dp.company + ', ' + dp.city : dp.city %></td>
-        <td class="num"><%= money(x.leg1) %> <span class="notice">/ <%= money(x.total) %></span></td>
-        <td><a class="btn small" href="/loads?status=pending">Review</a></td>
-      </tr>
-      <% }) %>
-    </table></div>
-    <% } %>
-    <% if (pendingReturns.length) { %>
-    <h4>엠티 리턴 대기</h4>
-    <div class="table-wrap"><table>
-      <tr><th>Driver</th><th>Container</th><th>Delivery → Terminal</th><th>Delivered</th><th>Waiting</th><th>Amount (후반)</th><th></th></tr>
-      <% pendingReturns.forEach(function(x){ var l = x.load; %>
-      <tr>
-        <td><%= x.driver_name %></td>
-        <td><%= l.container_no || '' %></td>
-        <td><%= x.city || x.company || '' %> → Terminal<% if (l.yard_drop) { %> (야드 대기)<% } %></td>
-        <td><%= x.deliveredISO %></td>
-        <td><% if (x.waitDays <= 0) { %>오늘<% } else { %><%= x.waitDays %>일째<% } %><% if (x.waitDays >= 3) { %> <span class="badge flag">지연</span><% } %></td>
-        <td class="num"><% if (x.leg2 === null) { %><span class="badge">전액 지급됨</span><% } else { %><%= money(x.leg2) %><% } %></td>
-        <td><a class="btn small" href="/loads?status=pending">Review</a></td>
-      </tr>
-      <% }) %>
-    </table></div>
-    <% } %>
-    <% } %>
+      <section class="home-block" id="blk-revenue" data-home-block>
+        <div class="rev-toggle" role="group" aria-label="Revenue week">
+          <button type="button" class="rev-btn active" data-rev-week="this">This week Revenue</button>
+          <button type="button" class="rev-btn" data-rev-week="last">Last Week Revenue</button>
+        </div>
+        <div class="grid" style="margin-bottom:16px">
+          <div class="stat"><div class="label">Delivered Revenue</div><div class="value" data-stat-card data-this="<%= money(summary.revenue) %>" data-last="<%= money(lastRev) %>"><%= money(summary.revenue) %></div></div>
+          <div class="stat"><div class="label">Fuel</div><div class="value" data-stat-card data-this="<%= money(fuelCost) %>" data-last="<%= money(lastFuelV) %>"><%= money(fuelCost) %></div></div>
+          <div class="stat"><div class="label">Insurance</div><div class="value" data-stat-card data-this="<%= HS ? money(HS.insurance) : '—' %>" data-last="<%= LS ? money(LS.insurance) : '—' %>"><%= HS ? money(HS.insurance) : '—' %></div></div>
+          <div class="stat"><div class="label">Driver Pay Total</div><div class="value" data-stat-card data-this="<%= HS ? money(HS.driverPay) : '—' %>" data-last="<%= LS ? money(LS.driverPay) : '—' %>"><%= HS ? money(HS.driverPay) : '—' %></div></div>
+          <div class="stat"><div class="label">Company Net</div><div class="value" data-stat-card data-this="<%= HS ? money(HS.companyNet) : '—' %>" data-last="<%= LS ? money(LS.companyNet) : '—' %>"><%= HS ? money(HS.companyNet) : '—' %></div></div>
+          <div class="stat"><div class="label">Receipts This Week</div><div class="value" data-stat-card data-this="<%= money(receiptsTotal) %> (<%= recN %>)" data-last="<%= money(lastRecT) %> (<%= lastRecN %>)"><%= money(receiptsTotal) %> (<%= recN %>)</div></div>
+        </div>
+      </section>
 
-    <h3>No load entered today</h3>
-    <% if (!idleDrivers.length) { %><p class="notice">All drivers have a load today.</p><% } else { %>
-    <ul class="check-list">
-      <% idleDrivers.forEach(function(d){ var veh = (typeof vehicleMap !== 'undefined' && vehicleMap) ? vehicleMap[String(d.truck_number || '').replace(/#/g, '').trim()] : null; %><li><%= d.name %> (#<%= d.truck_number || '' %><% if (veh && veh.vin) { %> …<%= String(veh.vin).slice(-6) %><% } %>)</li><% }) %>
-    </ul>
-    <% } %>
+      <section class="card home-block" id="blk-schedule" data-home-block>
+        <h2>Driver Schedule</h2>
+        <% if (!schedRows.length) { %><p class="notice">No loads in the last 3 weeks.</p><% } else { %>
+        <div class="table-wrap"><table>
+          <tr><th>Date</th><th>Driver</th><th>ctn#</th><th>Pickup</th><th>Delivery</th><th>Empty-In</th><th>Pod</th><th>Load-Out</th><th></th></tr>
+          <% schedRows.forEach(function (x) { var l = x.load; %>
+          <tr>
+            <td style="white-space:nowrap"><%= shortDate(l.load_date) %></td>
+            <td><%= (x.driver_name || '').split(' ')[0] %></td>
+            <td><b><%= l.container_no || '—' %></b></td>
+            <td><%= l.pickup || '' %></td>
+            <td><%= x.city || x.company || '' %></td>
+            <td style="text-align:center"><%- evCell(x.checks.empty_in) %></td>
+            <td style="text-align:center"><%- evCell(x.checks.pod) %></td>
+            <td style="text-align:center"><%- evCell(x.checks.load_out) %></td>
+            <td><button type="button" class="btn small secondary" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>">View</button></td>
+          </tr>
+          <% }) %>
+        </table></div>
+        <% } %>
+        <h3>No load entered today</h3>
+        <% if (!idleDrivers.length) { %><p class="notice">All drivers have a load today.</p><% } else { %>
+        <ul class="check-list">
+          <% idleDrivers.forEach(function (d) { var veh = (typeof vehicleMap !== 'undefined' && vehicleMap) ? vehicleMap[String(d.truck_number || '').replace(/#/g, '').trim()] : null; %><li><%= d.name %> (#<%= d.truck_number || '' %><% if (veh && veh.vin) { %> …<%= String(veh.vin).slice(-6) %><% } %>)</li><% }) %>
+        </ul>
+        <% } %>
+      </section>
 
-    <h3>Documents expiring within 30 days</h3>
-    <% if (!expiringDocs.length) { %><p class="notice">None.</p><% } else { %>
-    <ul class="check-list">
-      <% expiringDocs.forEach(function(doc){ %>
-      <li><%= doc.driver_name %> — <b><%= DOC_LABELS[doc.category] || 'Document' %></b> · <%= doc.original_name %> <span class="badge warn">Expires <%= fmtDate(doc.expires_on) %></span></li>
-      <% }) %>
-    </ul>
-    <% } %>
+      <section class="card home-block" id="blk-pending-loads" data-home-block>
+        <h2>Pending Loads</h2>
+        <% if (!pendingDelivery.length) { %><p class="notice">No loads on the way to delivery.</p><% } else { %>
+        <div class="table-wrap"><table>
+          <tr><th>Date</th><th>Driver</th><th>Container</th><th>Pickup → Delivery</th><th>Amount (전반)</th><th></th></tr>
+          <% pendingDelivery.forEach(function (x) { var l = x.load; %>
+          <tr>
+            <td><%= fmtDate(l.load_date) %></td>
+            <td><%= x.driver_name %></td>
+            <td><%= l.container_no || '' %></td>
+            <td title="<%= l.delivery || '' %>"><%= l.pickup || '' %> → <% var dp = deliveryParts(l); %><%= dp.company ? dp.company + ', ' + dp.city : dp.city %></td>
+            <td class="num"><%= money(x.leg1) %> <span class="notice">/ <%= money(x.total) %></span></td>
+            <td><button type="button" class="btn small secondary" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>">View</button></td>
+          </tr>
+          <% }) %>
+        </table></div>
+        <% } %>
+      </section>
 
-<%# Dashboard surfacing for the maintenance schedule (Dec 4, 2026) —
-    VIEW side. Paste into views/dashboard.ejs inside the admin
-    "To check today" card, after the "Documents expiring" block.
-    Dates print as ISO strings (the route hands over ISO strings, the
-    same format fmtDate produces). Guarded with typeof so the
-    dashboard renders unchanged before the route snippet lands. %>
-    <h3>Maintenance due</h3>
-    <% if (typeof maintDue === 'undefined' || !maintDue.length) { %><p class="notice">None due within 14 days.</p><% } else { %>
-    <ul class="check-list">
-      <% maintDue.forEach(function(it){ %>
-      <li><b>#<%= it.truck_number %></b> — <%= it.item_name %> · due <%= it.next_due %>
-        <% if (it.status === 'overdue') { %><span class="badge flag">Overdue <%= -it.days %>d</span>
-        <% } else if (it.days === 0) { %><span class="badge warn">Due today</span>
-        <% } else { %><span class="badge warn">Due in <%= it.days %>d</span><% } %>
-        <a class="btn small" href="/maintenance/schedule">Schedule</a></li>
-      <% }) %>
-    </ul>
-    <% } %>
+      <section class="card home-block" id="blk-pending-empty" data-home-block>
+        <h2>Pending Empty</h2>
+        <% if (!pendingReturns.length) { %><p class="notice">No empty returns waiting.</p><% } else { %>
+        <div class="table-wrap"><table>
+          <tr><th>Driver</th><th>Container</th><th>Delivery → Terminal</th><th>Delivered</th><th>Waiting</th><th>Amount (후반)</th><th></th></tr>
+          <% pendingReturns.forEach(function (x) { var l = x.load; %>
+          <tr>
+            <td><%= x.driver_name %></td>
+            <td><%= l.container_no || '' %></td>
+            <td><%= x.city || x.company || '' %> → Terminal<% if (l.yard_drop) { %> (야드 대기)<% } %></td>
+            <td><%= x.deliveredISO %></td>
+            <td class="<%= x.waitDays > 3 ? 'length-late' : '' %>"><% if (x.waitDays <= 0) { %>오늘<% } else { %><%= x.waitDays %>일째<% } %><% if (x.waitDays >= 3) { %> <span class="badge flag">지연</span><% } %></td>
+            <td class="num"><% if (x.leg2 === null) { %><span class="badge">전액 지급됨</span><% } else { %><%= money(x.leg2) %><% } %></td>
+            <td><button type="button" class="btn small secondary" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>">View</button></td>
+          </tr>
+          <% }) %>
+        </table></div>
+        <% } %>
+      </section>
 
+      <section class="card home-block" id="blk-pending-evidences" data-home-block>
+        <h2>Pending Evidences</h2>
     <h3>Missing evidence (last 3 weeks)</h3>
-    <% function shortDate(d){ if (!d) return ''; var dt = new Date(d); return (dt.getMonth() + 1) + '/' + dt.getDate() + '/' + dt.getFullYear(); } %>
     <% if (typeof missingEvidence === 'undefined' || !missingEvidence.length) { %><p class="notice">None.</p><% } else { %>
     <div class="table-wrap"><table class="ev-compact">
       <colgroup><col style="width:76px"><col style="width:66px"><col style="width:118px"><col><col style="width:110px"><col style="width:64px"><col style="width:44px"><col style="width:64px"><col style="width:216px"></colgroup>
@@ -104,7 +188,6 @@
       </tbody>
     </table></div>
     <% } %>
-
     <h3>증거 없이 완료 (Closed without evidence)</h3>
     <% if (typeof waivedLoads === 'undefined' || !waivedLoads.length) { %><p class="notice">None.</p><% } else { %>
     <div class="table-wrap"><table class="ev-compact">
@@ -131,7 +214,184 @@
       </tbody>
     </table></div>
     <% } %>
+      </section>
 
+      <section class="card home-block" id="blk-checklists" data-home-block>
+        <h2>Checklists</h2>
+
+        <div class="chk-box" id="chk-truck">
+          <button type="button" class="chk-head" data-chk-toggle="chk-truck" aria-expanded="false">
+            <span>Truck Document</span>
+            <span class="chk-fact"><% if (truckDocs.length) { var td0 = truckDocs[0]; %><%= DOC_LABELS[td0.category] || 'Document' %> · <%= td0.original_name %> · Expires <%= fmtDate(td0.expires_on) %><% } else { %>None expiring within 60 days<% } %></span>
+            <span class="cnt"><%= truckDocs.length %></span>
+          </button>
+          <div class="chk-detail" hidden>
+            <% if (!truckDocs.length) { %><p class="notice">None.</p><% } else { %>
+            <ul class="check-list">
+              <% truckDocs.forEach(function (doc) { %>
+              <li><%= doc.driver_name %> — <b><%= DOC_LABELS[doc.category] || 'Document' %></b> · <%= doc.original_name %> <span class="badge warn">Expires <%= fmtDate(doc.expires_on) %></span></li>
+              <% }) %>
+            </ul>
+            <% } %>
+          </div>
+        </div>
+
+        <div class="chk-box" id="chk-driver">
+          <button type="button" class="chk-head" data-chk-toggle="chk-driver" aria-expanded="false">
+            <span>Driver Document</span>
+            <span class="chk-fact"><% if (driverDocs.length) { var dd0 = driverDocs[0]; %><%= dd0.driver_name %> — <%= DOC_LABELS[dd0.category] || 'Document' %> · Expires <%= fmtDate(dd0.expires_on) %><% } else { %>None expiring within 60 days<% } %></span>
+            <span class="cnt"><%= driverDocs.length %></span>
+          </button>
+          <div class="chk-detail" hidden>
+            <% if (!driverDocs.length) { %><p class="notice">None.</p><% } else { %>
+            <ul class="check-list">
+              <% driverDocs.forEach(function (doc) { %>
+              <li><%= doc.driver_name %> — <b><%= DOC_LABELS[doc.category] || 'Document' %></b> · <%= doc.original_name %> <span class="badge warn">Expires <%= fmtDate(doc.expires_on) %></span></li>
+              <% }) %>
+            </ul>
+            <% } %>
+          </div>
+        </div>
+
+        <div class="chk-box" id="chk-maint">
+          <button type="button" class="chk-head" data-chk-toggle="chk-maint" aria-expanded="false">
+            <span>Pending Maintenance</span>
+            <span class="chk-fact"><% if (typeof maintDue !== 'undefined' && maintDue.length) { var m0 = maintDue[0]; %>#<%= m0.truck_number %> — <%= m0.item_name %> · due <%= m0.next_due %><% } else { %>None due within 14 days<% } %></span>
+            <span class="cnt<%= (typeof maintDue !== 'undefined' && maintDue.length) ? ' alert' : '' %>"><%= (typeof maintDue !== 'undefined' && maintDue) ? maintDue.length : 0 %></span>
+          </button>
+          <div class="chk-detail" hidden>
+            <% if (typeof maintDue === 'undefined' || !maintDue.length) { %><p class="notice">None due within 14 days.</p><% } else { %>
+            <div class="table-wrap"><table>
+              <tr><th>Date</th><th>Driver</th><th>Truck</th><th>Missing</th><th>Length</th><th>Remark</th></tr>
+              <% maintDue.forEach(function (it) { var md = driverByTruck[String(it.truck_number || '').replace(/#/g, '').trim()]; var over = (it.status === 'overdue') ? -it.days : 0; %>
+              <tr>
+                <td><%= it.next_due %></td>
+                <td><%= md ? md.name : '—' %></td>
+                <td>#<%= it.truck_number %></td>
+                <td><%= it.item_name %></td>
+                <td class="<%= over > 3 ? 'length-late' : '' %>"><% if (it.status === 'overdue') { %><%= over %>d over<% } else if (it.days === 0) { %>today<% } else { %>in <%= it.days %>d<% } %></td>
+                <td><% if (it.status === 'overdue') { %><span class="badge flag">Overdue <%= -it.days %>d</span><% } else if (it.days === 0) { %><span class="badge warn">Due today</span><% } else { %><span class="badge warn">Due in <%= it.days %>d</span><% } %> <a class="btn small" href="/maintenance/schedule">Schedule</a></td>
+              </tr>
+              <% }) %>
+            </table></div>
+            <% } %>
+          </div>
+        </div>
+
+        <div class="chk-box" id="chk-mpg">
+          <button type="button" class="chk-head" data-chk-toggle="chk-mpg" aria-expanded="false">
+            <span>Low MPG</span>
+            <span class="chk-fact"><% if (mpgFlags.length) { var g0 = mpgFlags[0]; %><%= g0.driver_name %> — MPG <%= g0.mpg %> · week of <%= fmtDate(g0.week_start) %><% } else { %>None — latest settlements all at or above 6.0<% } %></span>
+            <span class="cnt<%= mpgFlags.length ? ' alert' : '' %>"><%= mpgFlags.length %></span>
+          </button>
+          <div class="chk-detail" hidden>
+            <% if (!mpgFlags.length) { %><p class="notice">None.</p><% } else { %>
+            <div class="table-wrap"><table>
+              <tr><th>Date</th><th>Driver</th><th>Truck</th><th>Missing</th><th>Length</th><th>Remark</th></tr>
+              <% mpgFlags.forEach(function (s) { var gd = driverById[s.driver_id]; var age = Math.round((new Date(today + 'T00:00:00') - new Date(fmtDate(s.week_start) + 'T00:00:00')) / 86400000); %>
+              <tr>
+                <td><%= fmtDate(s.week_start) %></td>
+                <td><%= s.driver_name %></td>
+                <td><%= gd && gd.truck_number ? '#' + gd.truck_number : '—' %></td>
+                <td>MPG <%= s.mpg %></td>
+                <td class="<%= age > 3 ? 'length-late' : '' %>"><%= age %>d</td>
+                <td><span class="badge flag">MPG needs improvement</span></td>
+              </tr>
+              <% }) %>
+            </table></div>
+            <% } %>
+          </div>
+        </div>
+      </section>
+
+      <section class="card home-block" id="blk-message" data-home-block>
+        <h2>Message</h2>
+        <% if (typeof siteMessages === 'undefined' || !siteMessages.length) { %><p class="notice">No messages yet.</p><% } else { %>
+        <% siteMessages.forEach(function (m) { %>
+        <div style="border-top:1px solid #eee;padding:10px 0">
+          <b><%= m.name %></b> · <%= m.contact %> · <span class="notice"><%= new Date(m.created_at).toLocaleString() %></span>
+          <% if (m.status === 'new') { %> <span class="badge flag">New</span><% } %>
+          <div style="white-space:pre-wrap;margin-top:4px"><%= m.message %></div>
+          <% if (m.status === 'new') { %><form method="POST" action="/messages/<%= m.id %>/read" style="margin-top:6px"><button class="btn small secondary" type="submit">Mark read</button></form><% } %>
+        </div>
+        <% }) %>
+        <% } %>
+      </section>
+
+  <div class="card">
+    <h2>Drivers</h2>
+    <div class="table-wrap"><table>
+      <tr><th>Name</th><th>Truck</th><th>Phone</th><th>Pay split</th><th>Status</th></tr>
+      <% drivers.forEach(function(d){ %>
+      <% var veh = (typeof vehicleMap !== 'undefined' && vehicleMap) ? vehicleMap[String(d.truck_number || '').replace(/#/g, '').trim()] : null; %>
+      <tr><td><%= d.name %></td><td>#<%= d.truck_number || '' %><% if (veh && veh.vin) { %> <span class="notice">(…<%= String(veh.vin).slice(-6) %>)</span><% } %></td><td><%= d.phone || '—' %></td><td class="num"><%= d.pay_split %>%</td><td><%= d.active ? 'Active' : 'Inactive' %></td></tr>
+      <% }) %>
+    </table></div>
+    <p style="margin-top:10px"><a class="btn" href="/settlement">View this week's settlement</a></p>
+  </div>
+    </div>
+  </div>
+  <script>
+  (function () {
+    // Home sieve (Dec 6, 2026): a rail item filters the center in
+    // place — no page move. Home shows everything again. Checklists
+    // rail items also open their box inside the Checklists block.
+    var blocks = document.querySelectorAll('[data-home-block]');
+    function showOnly(id) { for (var i = 0; i < blocks.length; i++) blocks[i].hidden = blocks[i].id !== id; }
+    function showAll() { for (var i = 0; i < blocks.length; i++) blocks[i].hidden = false; }
+    function setActive(btn) {
+      var items = document.querySelectorAll('[data-rail-target], [data-rail-home]');
+      for (var i = 0; i < items.length; i++) items[i].classList.toggle('active', items[i] === btn);
+    }
+    function openBox(boxId) {
+      if (!boxId) return;
+      var box = document.getElementById(boxId);
+      if (!box) return;
+      var detail = box.querySelector('.chk-detail');
+      var head = box.querySelector('[data-chk-toggle]');
+      if (detail) detail.hidden = false;
+      if (head) head.setAttribute('aria-expanded', 'true');
+    }
+    var railBtns = document.querySelectorAll('[data-rail-target]');
+    for (var i = 0; i < railBtns.length; i++) {
+      railBtns[i].addEventListener('click', function () {
+        var id = this.getAttribute('data-rail-target');
+        showOnly(id);
+        setActive(this);
+        openBox(this.getAttribute('data-rail-box'));
+        var el = document.getElementById(id);
+        if (el) el.scrollIntoView({ block: 'start' });
+      });
+    }
+    var homeBtns = document.querySelectorAll('[data-rail-home]');
+    for (var j = 0; j < homeBtns.length; j++) {
+      homeBtns[j].addEventListener('click', function () { showAll(); setActive(null); window.scrollTo({ top: 0 }); });
+    }
+    // Revenue toggle: the six cards swap between the two weeks.
+    var revBtns = document.querySelectorAll('[data-rev-week]');
+    var cards = document.querySelectorAll('[data-stat-card]');
+    for (var k = 0; k < revBtns.length; k++) {
+      revBtns[k].addEventListener('click', function () {
+        var wk = this.getAttribute('data-rev-week');
+        for (var a = 0; a < revBtns.length; a++) revBtns[a].classList.toggle('active', revBtns[a] === this);
+        for (var b = 0; b < cards.length; b++) cards[b].textContent = cards[b].getAttribute('data-' + wk);
+      });
+    }
+    // Checklist boxes: the head row is the one-line summary; a click
+    // opens the detail list in place.
+    var heads = document.querySelectorAll('[data-chk-toggle]');
+    for (var m = 0; m < heads.length; m++) {
+      heads[m].addEventListener('click', function () {
+        var box = document.getElementById(this.getAttribute('data-chk-toggle'));
+        if (!box) return;
+        var detail = box.querySelector('.chk-detail');
+        if (!detail) return;
+        detail.hidden = !detail.hidden;
+        this.setAttribute('aria-expanded', String(!detail.hidden));
+      });
+    }
+  })();
+  </script>
   <style>
     /* Compact loads list + View pane (Dec 5, 2026, Eric's Excel
        layout): the list row is ONE line — date, driver, truck,
@@ -419,49 +679,7 @@
     });
   })();
   </script>
-
-    <h3>Low MPG — latest settlement (MPG &lt; 6.0)</h3>
-    <% if (!mpgFlags.length) { %><p class="notice">None.</p><% } else { %>
-    <ul class="check-list">
-      <% mpgFlags.forEach(function(s){ %>
-      <li><%= s.driver_name %> — week of <%= fmtDate(s.week_start) %> · MPG <%= s.mpg %> <span class="badge flag">MPG needs improvement</span></li>
-      <% }) %>
-    </ul>
-    <% } %>
-  </div>
-
-  <div class="card">
-    <h2>Messages from the website</h2>
-    <% if (typeof siteMessages === 'undefined' || !siteMessages.length) { %><p class="notice">No messages yet.</p><% } else { %>
-    <% siteMessages.forEach(function(m){ %>
-    <div style="border-top:1px solid #eee;padding:10px 0">
-      <b><%= m.name %></b> · <%= m.contact %> · <span class="notice"><%= new Date(m.created_at).toLocaleString() %></span>
-      <% if (m.status === 'new') { %> <span class="badge flag">New</span><% } %>
-      <div style="white-space:pre-wrap;margin-top:4px"><%= m.message %></div>
-      <% if (m.status === 'new') { %><form method="POST" action="/messages/<%= m.id %>/read" style="margin-top:6px"><button class="btn small secondary" type="submit">Mark read</button></form><% } %>
-    </div>
-    <% }) %>
-    <% } %>
-  </div>
-
-  <div class="grid">
-    <div class="stat"><div class="label">Confirmed revenue this week (<%= weekStartISO %> ~ <%= weekEndISO %>)</div><div class="value"><%= money(summary.revenue) %></div></div>
-    <div class="stat"><div class="label">Fuel this week</div><div class="value"><%= money(fuelCost) %></div></div>
-    <div class="stat"><div class="label">Receipts this week (PierLink)</div><div class="value"><%= money(receiptsTotal) %></div></div>
-    <div class="stat"><div class="label">Pending entries</div><div class="value"><%= summary.pending_n %></div></div>
-  </div>
-
-  <div class="card">
-    <h2>Drivers</h2>
-    <div class="table-wrap"><table>
-      <tr><th>Name</th><th>Truck</th><th>Phone</th><th>Pay split</th><th>Status</th></tr>
-      <% drivers.forEach(function(d){ %>
-      <% var veh = (typeof vehicleMap !== 'undefined' && vehicleMap) ? vehicleMap[String(d.truck_number || '').replace(/#/g, '').trim()] : null; %>
-      <tr><td><%= d.name %></td><td>#<%= d.truck_number || '' %><% if (veh && veh.vin) { %> <span class="notice">(…<%= String(veh.vin).slice(-6) %>)</span><% } %></td><td><%= d.phone || '—' %></td><td class="num"><%= d.pay_split %>%</td><td><%= d.active ? 'Active' : 'Inactive' %></td></tr>
-      <% }) %>
-    </table></div>
-    <p style="margin-top:10px"><a class="btn" href="/settlement">View this week's settlement</a></p>
-  </div>
+  <% // [home restructure - END] %>
 
 <% } else { %>
   <style>
