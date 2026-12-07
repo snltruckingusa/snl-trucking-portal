@@ -275,7 +275,9 @@ router.get('/', requireLogin, async (req, res) => {
   // [home restructure - END]
   const pending = await query(
     `SELECT l.*, d.name AS driver_name FROM loads l JOIN drivers d ON d.id = l.driver_id
-     WHERE l.status = 'pending' ORDER BY l.load_date DESC LIMIT 20`
+     WHERE l.status = 'pending'
+        OR (l.status = 'confirmed' AND l.progress = 'delivered' AND l.returned_on IS NULL)
+     ORDER BY l.load_date DESC LIMIT 20`
   );
   // Pending loads by stage (Eric, 2026-11-30): not one list of loads,
   // but what is stuck where — loads still moving toward delivery, and
@@ -285,7 +287,12 @@ router.get('/', requireLogin, async (req, res) => {
   // cracks). Amounts are per leg: the delivery group shows leg 1,
   // the return group leg 2. Loads delivered before PAY_LEG_START
   // were paid in full in their delivery week, so their return row
-  // carries no leg-2 amount.
+  // carries no leg-2 amount. The return group also takes CONFIRMED
+  // loads whose empty is still out (progress 'delivered',
+  // returned_on IS NULL — see the query above): confirmation
+  // settles the money, not the empty, so a confirmed delivered
+  // load belongs here exactly like a pending one
+  // ([schedule-return-fix], Dec 7, 2026).
   const pendingDelivery = [];
   const pendingReturns = [];
   for (const l of pending.rows) {
@@ -375,11 +382,19 @@ router.get('/', requireLogin, async (req, res) => {
   //       so there is no deleted status to exclude),
   //   (b) earlier loads still in flight (progress 'scheduled' or
   //       'picked') — the delivery is still owed today, e.g. a
-  //       Friday load-out held for a Monday delivery, and
+  //       Friday load-out held for a Monday delivery; visit rows
+  //       (job_type 'in_out_empty') are excluded — they are not
+  //       delivery tasks, and a settled visit row must not sit on
+  //       the board, and
   //   (c) loads delivered before today whose empty is still out —
-  //       the exact outstanding-empty predicate the Pending Empty
-  //       block above uses (status 'pending' AND progress
-  //       'delivered'); the return is today's task.
+  //       progress 'delivered' with no return stamped
+  //       (returned_on IS NULL), WHATEVER the status: the exact
+  //       outstanding-empty predicate the Pending Empty block
+  //       above uses. Confirmation settles a load's money, not
+  //       its empty — a confirmed delivered load whose empty is
+  //       still out keeps its return task here
+  //       ([schedule-return-fix], Dec 7, 2026); the return is
+  //       today's task.
   // A driver with no task gets one placeholder row, so the board
   // always shows the whole roster. Rows follow the roster order
   // (the same active-drivers query as the Drivers roster below);
@@ -388,8 +403,9 @@ router.get('/', requireLogin, async (req, res) => {
   const schedLoads = (await query(
     `SELECT l.*, d.name AS driver_name FROM loads l JOIN drivers d ON d.id = l.driver_id
      WHERE l.load_date = $1
-        OR (l.load_date < $1 AND l.progress IN ('scheduled', 'picked'))
-        OR (l.status = 'pending' AND l.progress = 'delivered'
+        OR (l.load_date < $1 AND l.progress IN ('scheduled', 'picked')
+            AND COALESCE(l.job_type, 'standard') <> 'in_out_empty')
+        OR (l.progress = 'delivered' AND l.returned_on IS NULL
             AND COALESCE(l.delivered_on, l.load_date)::date < $1::date)
      ORDER BY l.load_date, l.id`,
     [today]
