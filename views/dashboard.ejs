@@ -418,6 +418,24 @@
     .view-pane-body[hidden] { display: none; }
     .view-pane h4 { margin: 16px 0 6px; }
     @media print { .view-pane { display: none !important; } }
+    /* Edit panel base rules (Dec 6, 2026): the pane style blocks on
+       this page carried only the View pane rules plus the both-open
+       offsets — the .edit-panel base rules themselves were never
+       added here (loads.ejs carries them inline; public/style.css
+       does not define them), so #edit-panel rendered as a plain
+       in-flow div and EDIT expanded the form below the evidence
+       tables instead of docking beside the View pane. The rules
+       below mirror loads.ejs exactly: 400px fixed panel, shell push
+       1280 -> 1680 while the edit panel alone is open. */
+    .edit-panel { position: fixed; top: var(--topbar-h, 94px); right: max(0px, calc((100vw - 1680px) / 2)); width: 400px; max-width: 92vw; height: calc(100vh - var(--topbar-h, 94px)); overflow-y: auto; background: #fff; border-left: 1.5px solid #b9c8d8; box-shadow: -6px 0 24px rgba(15,42,74,.18); z-index: 80; padding: 14px 16px 20px; box-sizing: border-box; }
+    .edit-panel[hidden] { display: none; }
+    body.panel-open .shell { max-width: 1680px; padding-right: 400px; box-sizing: border-box; }
+    .shell { transition: max-width .25s ease, padding-right .25s ease; }
+    .edit-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; margin-bottom: 10px; }
+    .edit-panel-title { font-size: 16px; font-weight: 700; }
+    .edit-panel-close { font-size: 15px; line-height: 1; }
+    .edit-panel-body[hidden] { display: none; }
+    @media print { .edit-panel { display: none !important; } }
   </style>
   <div class="edit-panel" id="edit-panel" hidden>
     <div class="edit-panel-head">
