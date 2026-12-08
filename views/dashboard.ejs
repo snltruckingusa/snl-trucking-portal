@@ -156,14 +156,14 @@
     <h3>Missing evidence (last 3 weeks)</h3>
     <% if (typeof missingEvidence === 'undefined' || !missingEvidence.length) { %><p class="notice">None.</p><% } else { %>
     <div class="table-wrap"><table class="ev-compact">
-      <colgroup><col style="width:68px"><col style="width:74px"><col style="width:102px"><col style="width:118px"><col style="width:80px"><col style="width:54px"><col style="width:40px"><col style="width:54px"><col style="width:150px"></colgroup>
+      <colgroup><col style="width:62px"><col style="width:68px"><col style="width:106px"><col style="width:96px"><col style="width:70px"><col style="width:50px"><col style="width:36px"><col style="width:50px"><col style="width:136px"></colgroup>
       <thead><tr><th>Date</th><th>Driver</th><th>CTN#/BOL</th><th>Delivery</th><th>City</th><th>Load-Out</th><th>POD</th><th>Empty-In</th><th>CFM</th></tr></thead>
       <tbody>
       <% missingEvidence.forEach(function(x){ var l = x.load; %>
       <tr>
         <td style="white-space:nowrap"><%= shortDate(l.load_date) %></td>
         <td class="ev-driver"><%= (x.driver_name || '').split(' ')[0] %></td>
-        <td><b><%= l.container_no || '—' %></b></td>
+        <td class="ctn-cell"><b><%= l.container_no || '—' %></b></td>
         <td class="ev-place" title="<%= x.company || '' %>"><%= x.company || '—' %></td>
         <td class="ev-place" title="<%= x.city || '' %>"><%= x.city || '—' %></td>
         <td style="text-align:center"><%= x.checks.load_out === 'have' ? '✓' : '' %></td>
@@ -191,7 +191,7 @@
        wkGroups.sort(function(a, b){ return a.key < b.key ? 1 : -1; });
     %>
     <div class="table-wrap"><table class="ev-compact">
-      <colgroup><col style="width:68px"><col style="width:74px"><col style="width:102px"><col style="width:118px"><col style="width:80px"><col style="width:54px"><col style="width:40px"><col style="width:54px"><col style="width:68px"><col style="width:150px"></colgroup>
+      <colgroup><col style="width:62px"><col style="width:68px"><col style="width:106px"><col style="width:96px"><col style="width:70px"><col style="width:50px"><col style="width:36px"><col style="width:50px"><col style="width:62px"><col style="width:136px"></colgroup>
       <thead><tr><th>Date</th><th>Driver</th><th>CTN#/BOL</th><th>Delivery</th><th>City</th><th>Load-Out</th><th>POD</th><th>Empty-In</th><th>CFM Date</th><th>CFM</th></tr></thead>
       <% wkGroups.forEach(function(g, gi){ %>
       <tbody<% if (gi > 0) { %> class="waived-more" style="display:none"<% } %>>
@@ -200,7 +200,7 @@
       <tr>
         <td style="white-space:nowrap"><%= shortDate(l.load_date) %></td>
         <td class="ev-driver"><%= (x.driver_name || '').split(' ')[0] %></td>
-        <td><b><%= l.container_no || '—' %></b></td>
+        <td class="ctn-cell"><b><%= l.container_no || '—' %></b></td>
         <td class="ev-place" title="<%= x.company || '' %>"><%= x.company || '—' %></td>
         <td class="ev-place" title="<%= x.city || '' %>"><%= x.city || '—' %></td>
         <td style="text-align:center"><%= x.checks.load_out === 'have' ? '✓' : '' %></td>
@@ -452,6 +452,7 @@
     .ev-compact td.ev-driver { white-space: nowrap; overflow-wrap: normal; }
     .ev-compact td.ev-place { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; word-break: normal; }
     .ev-compact td.cfm-cell { white-space: normal; line-height: 2; }
+    .ev-compact td.ctn-cell { white-space: nowrap; }
     .ev-compact .btn.small { padding: 2px 7px; font-size: 12px; margin: 1px 2px 1px 0; }
     /* No full-address twin is ever shown on screen in these
        tables (the .delivery-full print pattern stays print-only). */
