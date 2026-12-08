@@ -403,12 +403,17 @@
         <% if (l.yard_drop) { %><span class="badge warn">At yard<%= l.yard_drop_on ? ' since ' + fmtDate(l.yard_drop_on) : '' %></span><% } %>
         <% if (l.evidence_waived) { %><span class="badge warn">증거 없이 완료<%= l.evidence_waived_on ? ' · ' + fmtDate(l.evidence_waived_on) : '' %></span><% } %></p>
       <table>
-        <tr><th>Date</th><td><%= fmtDate(l.load_date) %></td><th>Driver</th><td><%= l.driver_name %> · #<%= l.truck_number || l.driver_truck || '' %></td></tr>
-        <tr><th>Route</th><td colspan="3"><%= l.pickup || '' %> &rarr; <%= l.delivery || '' %><% if (l.appointment) { %> · Appt <%= new Date(l.appointment).toLocaleString() %><% } %></td></tr>
-        <tr><th>Container</th><td><%= l.container_no || '—' %><% if (l.bol_ref) { %> · BOL <%= l.bol_ref %><% } %></td><th>PINs</th><td>Load <%= l.load_pin || '—' %> · Empty <%= l.empty_pin || '—' %></td></tr>
-        <tr><th>Empty</th><td><%= l.empty_container || '—' %></td><th>Job</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Standard — Empty in · Load out' : (l.job_type === 'in_out_empty' ? 'Load in · Empty out' : 'Load in · Load out') %></td></tr>
-        <tr><th>Checks</th><td>Dispatch <%= l.dispatch_ok ? '✓' : '—' %> · Tickets <%= l.tickets_ok ? '✓' : '—' %></td><th>Miles</th><td><%= l.miles %><% var lane2 = laneFor(l.delivery); if (lane2 && lane2.gallons) { %> · Std <%= lane2.gallons %> gal<% } %></td></tr>
-        <% if (l.delivered_on || l.returned_on) { %><tr><th>Actual</th><td colspan="3"><% if (l.delivered_on) { %>Delivered <%= fmtDate(l.delivered_on) %><% } %><% if (l.returned_on) { %> · Returned <%= fmtDate(l.returned_on) %><% } %></td></tr><% } %>
+        <tr><th>Date</th><td><%= fmtDate(l.load_date) %></td><th>Driver</th><td><%= l.driver_name %></td></tr>
+        <tr><th>Truck</th><td>#<%= l.truck_number || l.driver_truck || '' %></td><th>Route</th><td><%= l.pickup || '' %> &rarr; <%= l.delivery || '' %></td></tr>
+        <% if (l.appointment) { %><tr><th>Appointment</th><td colspan="3"><%= new Date(l.appointment).toLocaleString() %></td></tr><% } %>
+        <tr><th>Container</th><td><%= l.container_no || '—' %></td><th>BOL</th><td><%= l.bol_ref || '—' %></td></tr>
+        <tr><th>Load PIN</th><td><%= l.load_pin || '—' %></td><th>Empty PIN</th><td><%= l.empty_pin || '—' %></td></tr>
+        <tr><th>Empty container</th><td><%= l.empty_container || '—' %></td><th>Job</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Standard' : 'In / Out' %></td></tr>
+        <tr><th>First</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Empty in' : 'Load in' %></td><th>Then</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Load out' : (l.job_type === 'in_out_empty' ? 'Empty out' : 'Load out') %></td></tr>
+        <tr><th>Dispatch</th><td><%= l.dispatch_ok ? '✓' : '—' %></td><th>Tickets</th><td><%= l.tickets_ok ? '✓' : '—' %></td></tr>
+        <tr><th>Miles</th><td><%= l.miles %></td><th>Std fuel</th><td><% var lane2 = laneFor(l.delivery); %><%= (lane2 && lane2.gallons) ? lane2.gallons + ' gal' : '—' %></td></tr>
+        <% if (l.delivered_on) { %><tr><th>Delivered</th><td colspan="3"><%= fmtDate(l.delivered_on) %></td></tr><% } %>
+        <% if (l.returned_on) { %><tr><th>Returned</th><td colspan="3"><%= fmtDate(l.returned_on) %></td></tr><% } %>
         <% if (l.notes) { %><tr><th>Notes</th><td colspan="3"><%= l.notes %></td></tr><% } %>
         <% if (l.confirm_memo) { %><tr><th>Confirm memo</th><td colspan="3"><%= l.confirm_memo %></td></tr><% } %>
       </table>
