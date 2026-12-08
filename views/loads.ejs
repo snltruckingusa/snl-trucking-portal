@@ -239,7 +239,7 @@
   <% var shortDate = function(d){ if (!d) return ''; var x = (d instanceof Date) ? d : new Date(String(d).slice(0, 10) + 'T00:00:00'); return (x.getMonth() + 1) + '/' + x.getDate() + '/' + x.getFullYear(); }; %>
   <div class="table-wrap" style="margin-top:12px"><table class="loads-compact">
     <colgroup><col style="width:76px"><col style="width:66px"><col style="width:42px"><col style="width:108px"><col style="width:64px"><col style="width:96px"><col style="width:82px"><col><col style="width:82px"><col style="width:52px"><col style="width:208px"></colgroup>
-    <tr><th>Date</th><th>Driver</th><th>Truck#</th><th>CTN#</th><th>에서</th><th>로</th><th>Status</th><th>Reason</th><th class="num">Amount</th><th>View</th><th>CFM</th></tr>
+    <tr><th>Date</th><th>Driver</th><th>Truck#</th><th>CTN#</th><th>From</th><th>To</th><th>Status</th><th>Reason</th><th class="num">Amount</th><th>View</th><th>CFM</th></tr>
     <% loads.forEach(function(l){ var ev = (typeof evidence !== 'undefined' && evidence) ? evidence[l.id] : null;
        var reasons = [];
        if (l.status === 'pending') {
@@ -406,8 +406,8 @@
       <table>
         <tr><th>Date</th><td><%= fmtDate(l.load_date) %></td><th>Driver</th><td><%= l.driver_name %></td></tr>
         <tr><th>Truck</th><td>#<%= l.truck_number || l.driver_truck || '' %></td><th>Job</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Standard' : 'In / Out' %></td></tr>
-        <tr><th>에서</th><td><%= l.pickup || '' %></td><th>로</th><td><%= l.delivery || '' %></td></tr>
-        <tr><th>에서</th><td><%= l.delivery || '' %></td><th>로</th><td><%= l.pickup || '' %></td></tr>
+        <tr><th>From</th><td><%= l.pickup || '' %></td><th>To</th><td><%= l.delivery || '' %></td></tr>
+        <tr><th>From</th><td><%= l.delivery || '' %></td><th>To</th><td><%= l.pickup || '' %></td></tr>
         <% if (l.appointment) { %><tr><th>Appointment</th><td colspan="3"><%= new Date(l.appointment).toLocaleString() %></td></tr><% } %>
         <tr><th>Container</th><td><%= l.container_no || '—' %></td><th>BOL</th><td><%= l.bol_ref || '—' %></td></tr>
         <tr><th>Load PIN</th><td><%= l.load_pin || '—' %></td><th>Empty PIN</th><td><%= l.empty_pin || '—' %></td></tr>
