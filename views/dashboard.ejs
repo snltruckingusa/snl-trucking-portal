@@ -180,11 +180,23 @@
     <% } %>
     <h3>증거 없이 완료 (Closed without evidence)</h3>
     <% if (typeof waivedLoads === 'undefined' || !waivedLoads.length) { %><p class="notice">None.</p><% } else { %>
+    <% var wkGroups = []; var wkMap = {};
+       waivedLoads.forEach(function(x){
+         var dt = new Date(x.load.load_date);
+         var sun = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - dt.getDay());
+         var key = sun.getFullYear() + '-' + ('0' + (sun.getMonth() + 1)).slice(-2) + '-' + ('0' + sun.getDate()).slice(-2);
+         if (!wkMap[key]) { wkMap[key] = { key: key, sun: sun, items: [] }; wkGroups.push(wkMap[key]); }
+         wkMap[key].items.push(x);
+       });
+       wkGroups.sort(function(a, b){ return a.key < b.key ? 1 : -1; });
+    %>
     <div class="table-wrap"><table class="ev-compact">
       <colgroup><col style="width:76px"><col style="width:82px"><col style="width:112px"><col style="width:150px"><col style="width:96px"><col style="width:64px"><col style="width:44px"><col style="width:64px"><col style="width:76px"><col style="width:288px"></colgroup>
       <thead><tr><th>Date</th><th>Driver</th><th>CTN#/BOL</th><th>Delivery</th><th>City</th><th>Load-Out</th><th>POD</th><th>Empty-In</th><th>CFM Date</th><th>CFM</th></tr></thead>
-      <tbody>
-      <% waivedLoads.forEach(function(x){ var l = x.load; %>
+      <% wkGroups.forEach(function(g, gi){ %>
+      <tbody<% if (gi > 0) { %> class="waived-more" style="display:none"<% } %>>
+      <tr class="wk-head"><td colspan="10" style="background:#fdf0e4;font-weight:700">Week of <%= fmtDate(g.sun) %> · <%= g.items.length %></td></tr>
+      <% g.items.forEach(function(x){ var l = x.load; %>
       <tr>
         <td style="white-space:nowrap"><%= shortDate(l.load_date) %></td>
         <td class="ev-driver"><%= (x.driver_name || '').split(' ')[0] %></td>
@@ -202,7 +214,10 @@
       </tr>
       <% }) %>
       </tbody>
+      <% }) %>
     </table></div>
+    <% if (wkGroups.length > 1) { %><p style="margin-top:8px"><button type="button" class="btn small secondary" id="waived-more-btn">더보기 — 이전 주 보기</button></p>
+    <script>(function(){var btn=document.getElementById('waived-more-btn');if(!btn)return;btn.addEventListener('click',function(){var hs=document.querySelectorAll('tbody.waived-more');for(var i=0;i<hs.length;i++){if(hs[i].style.display==='none'){hs[i].style.display='';break;}}var left=0;hs.forEach(function(t){if(t.style.display==='none')left++;});if(!left)btn.style.display='none';});})();</script><% } %>
     <% } %>
       </section>
 
@@ -566,8 +581,8 @@
       <table>
         <tr><th>Date</th><td><%= fmtDate(l.load_date) %></td><th>Driver</th><td><%= l.driver_name %></td></tr>
         <tr><th>Truck</th><td>#<%= l.truck_number || l.driver_truck || '' %></td><th>Job</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Standard' : 'In / Out' %></td></tr>
-        <tr><th>에서</th><td><%= l.pickup || '' %></td><th>로</th><td><%= l.delivery || '' %></td></tr>
-        <tr><th>에서</th><td><%= l.delivery || '' %></td><th>로</th><td><%= l.pickup || '' %></td></tr>
+        <tr><th>From</th><td><%= l.pickup || '' %></td><th>To</th><td><%= l.delivery || '' %></td></tr>
+        <tr><th>From</th><td><%= l.delivery || '' %></td><th>To</th><td><%= l.pickup || '' %></td></tr>
         <% if (l.appointment) { %><tr><th>Appointment</th><td colspan="3"><%= new Date(l.appointment).toLocaleString() %></td></tr><% } %>
         <tr><th>Container</th><td><%= l.container_no || '—' %></td><th>BOL</th><td><%= l.bol_ref || '—' %></td></tr>
         <tr><th>Load PIN</th><td><%= l.load_pin || '—' %></td><th>Empty PIN</th><td><%= l.empty_pin || '—' %></td></tr>
