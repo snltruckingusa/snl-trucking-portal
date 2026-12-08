@@ -156,7 +156,7 @@
     <h3>Missing evidence (last 3 weeks)</h3>
     <% if (typeof missingEvidence === 'undefined' || !missingEvidence.length) { %><p class="notice">None.</p><% } else { %>
     <div class="table-wrap"><table class="ev-compact">
-      <colgroup><col style="width:58px"><col style="width:64px"><col style="width:118px"><col style="width:84px"><col style="width:64px"><col style="width:46px"><col style="width:34px"><col style="width:46px"><col style="width:132px"></colgroup>
+      <colgroup><col style="width:12%"><col style="width:10%"><col style="width:14%"><col style="width:13%"><col style="width:11%"><col style="width:6%"><col style="width:5%"><col style="width:6%"><col style="width:23%"></colgroup>
       <thead><tr><th>Date</th><th>Driver</th><th>CTN#/BOL</th><th>Delivery</th><th>City</th><th>Load-Out</th><th>POD</th><th>Empty-In</th><th>CFM</th></tr></thead>
       <tbody>
       <% missingEvidence.forEach(function(x){ var l = x.load; %>
@@ -191,7 +191,7 @@
        wkGroups.sort(function(a, b){ return a.key < b.key ? 1 : -1; });
     %>
     <div class="table-wrap"><table class="ev-compact">
-      <colgroup><col style="width:58px"><col style="width:64px"><col style="width:118px"><col style="width:84px"><col style="width:64px"><col style="width:46px"><col style="width:34px"><col style="width:46px"><col style="width:58px"><col style="width:132px"></colgroup>
+      <colgroup><col style="width:11%"><col style="width:9%"><col style="width:13%"><col style="width:11%"><col style="width:10%"><col style="width:5%"><col style="width:5%"><col style="width:5%"><col style="width:10%"><col style="width:21%"></colgroup>
       <thead><tr><th>Date</th><th>Driver</th><th>CTN#/BOL</th><th>Delivery</th><th>City</th><th>Load-Out</th><th>POD</th><th>Empty-In</th><th>CFM Date</th><th>CFM</th></tr></thead>
       <% wkGroups.forEach(function(g, gi){ %>
       <tbody<% if (gi > 0) { %> class="waived-more" style="display:none"<% } %>>
@@ -423,8 +423,8 @@
        container, route, status, reason, amount, View, CFM. All
        detail (evidence, history, step actions) lives in the View
        pane docked on the right; nothing navigates away. */
-    .ev-compact { width: 100%; table-layout: fixed; font-size: 13px; }
-    .ev-compact td, .ev-compact th { padding: 6px 8px; }
+    .ev-compact { width: 100%; table-layout: fixed; font-size: 12px; }
+    .ev-compact td, .ev-compact th { padding: 5px 6px; }
     .ev-compact td { vertical-align: middle; overflow-wrap: break-word; }
     .ev-compact .nowrap { white-space: nowrap; }
     .ev-compact td.stc { font-weight: 700; text-align: center; }
@@ -453,7 +453,7 @@
     .ev-compact td.ev-place { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; word-break: normal; }
     .ev-compact td.cfm-cell { white-space: normal; line-height: 2; }
     .ev-compact td.ctn-cell { white-space: nowrap; overflow: hidden; }
-    .ev-compact .btn.small { padding: 2px 7px; font-size: 12px; margin: 1px 2px 1px 0; }
+    .ev-compact .btn.small { padding: 2px 5px; font-size: 11px; margin: 1px 2px 1px 0; }
     /* No full-address twin is ever shown on screen in these
        tables (the .delivery-full print pattern stays print-only). */
     .ev-compact .delivery-full { display: none; }
