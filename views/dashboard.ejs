@@ -565,11 +565,13 @@
         <% if (l.evidence_waived) { %><span class="badge warn">증거 없이 완료<%= l.evidence_waived_on ? ' · ' + fmtDate(l.evidence_waived_on) : '' %></span><% } %></p>
       <table>
         <tr><th>Date</th><td><%= fmtDate(l.load_date) %></td><th>Driver</th><td><%= l.driver_name %></td></tr>
-        <tr><th>Truck</th><td>#<%= l.truck_number || l.driver_truck || '' %></td><th>Route</th><td><%= l.pickup || '' %> &rarr; <%= l.delivery || '' %></td></tr>
+        <tr><th>Truck</th><td>#<%= l.truck_number || l.driver_truck || '' %></td><th>Job</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Standard' : 'In / Out' %></td></tr>
+        <tr><th>에서</th><td><%= l.pickup || '' %></td><th>로</th><td><%= l.delivery || '' %></td></tr>
+        <tr><th>에서</th><td><%= l.delivery || '' %></td><th>로</th><td><%= l.pickup || '' %></td></tr>
         <% if (l.appointment) { %><tr><th>Appointment</th><td colspan="3"><%= new Date(l.appointment).toLocaleString() %></td></tr><% } %>
         <tr><th>Container</th><td><%= l.container_no || '—' %></td><th>BOL</th><td><%= l.bol_ref || '—' %></td></tr>
         <tr><th>Load PIN</th><td><%= l.load_pin || '—' %></td><th>Empty PIN</th><td><%= l.empty_pin || '—' %></td></tr>
-        <tr><th>Empty container</th><td><%= l.empty_container || '—' %></td><th>Job</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Standard' : 'In / Out' %></td></tr>
+        <tr><th>Empty container</th><td colspan="3"><%= l.empty_container || '—' %></td></tr>
         <tr><th>First</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Empty in' : 'Load in' %></td><th>Then</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Load out' : (l.job_type === 'in_out_empty' ? 'Empty out' : 'Load out') %></td></tr>
         <tr><th>Dispatch</th><td><%= l.dispatch_ok ? '✓' : '—' %></td><th>Tickets</th><td><%= l.tickets_ok ? '✓' : '—' %></td></tr>
         <tr><th>Miles</th><td><%= l.miles %></td><th>Std fuel</th><td><% var lane2 = laneFor(l.delivery); %><%= (lane2 && lane2.gallons) ? lane2.gallons + ' gal' : '—' %></td></tr>
