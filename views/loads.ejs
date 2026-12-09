@@ -409,8 +409,11 @@
         <tr><th>From</th><td><%= l.pickup || '' %></td><th>To</th><td><%= l.delivery || '' %></td></tr>
         <tr><th>From</th><td><%= l.delivery || '' %></td><th>To</th><td><%= l.pickup || '' %></td></tr>
         <% if (l.appointment) { %><tr><th>Appointment</th><td colspan="3"><%= new Date(l.appointment).toLocaleString() %></td></tr><% } %>
+        <% var loT = null, podT = null, emT = null; if (ev && ev.items) { ev.items.forEach(function(it){ if ((it.stage === 'load_out' || it.stage === 'load_in') && (!loT || new Date(it.created_at) < new Date(loT))) loT = it.created_at; if (it.stage === 'pod' && (!podT || new Date(it.created_at) < new Date(podT))) podT = it.created_at; if ((it.stage === 'empty_in' || it.stage === 'empty_return') && (!emT || new Date(it.created_at) < new Date(emT))) emT = it.created_at; }); } %>
         <tr><th>Container</th><td><%= l.container_no || '—' %></td><th>BOL</th><td><%= l.bol_ref || '—' %></td></tr>
-        <tr><th>Load PIN</th><td><%= l.load_pin || '—' %></td><th>Empty PIN</th><td><%= l.empty_pin || '—' %></td></tr>
+        <tr><th>Load PIN</th><td><%= l.load_pin || '—' %></td><th>Ticket time</th><td><%= loT ? new Date(loT).toLocaleString() : '' %></td></tr>
+        <tr><th>P.O.D</th><td colspan="3"><%= podT ? new Date(podT).toLocaleString() : (l.delivered_on ? fmtDate(l.delivered_on) : '') %></td></tr>
+        <tr><th>Empty PIN</th><td><%= l.empty_pin || '—' %></td><th>Ticket time</th><td><%= emT ? new Date(emT).toLocaleString() : (l.returned_on ? fmtDate(l.returned_on) : '') %></td></tr>
         <tr><th>Empty container</th><td colspan="3"><%= l.empty_container || '—' %></td></tr>
         <tr><th>First</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Empty in' : 'Load in' %></td><th>Then</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Load out' : (l.job_type === 'in_out_empty' ? 'Empty out' : 'Load out') %></td></tr>
         <tr><th>Dispatch</th><td><%= l.dispatch_ok ? '✓' : '—' %></td><th>Tickets</th><td><%= l.tickets_ok ? '✓' : '—' %></td></tr>
