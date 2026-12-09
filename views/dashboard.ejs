@@ -99,7 +99,7 @@
         <h2>Driver Schedule</h2>
         <% if (!schedRows.length) { %><p class="notice">No active drivers.</p><% } else { %>
         <div class="table-wrap"><table>
-          <tr><th>Date</th><th>Driver</th><th>ctn#</th><th>Pickup</th><th>Delivery</th><th>Empty-In</th><th>Pod</th><th>Load-Out</th><th></th></tr>
+          <tr><th>Date</th><th>Driver</th><th>ctn#</th><th>Pickup</th><th>Delivery</th><th>Load-Out</th><th>Pod</th><th>Empty-In</th><th></th></tr>
           <% schedRows.forEach(function (x) { var l = x.load; %>
           <% if (x.placeholder) { %>
           <tr>
@@ -115,9 +115,9 @@
             <td><b><%= l.container_no || '—' %></b></td>
             <td><%= l.pickup || '' %></td>
             <td><%= x.city || x.company || '' %></td>
-            <td style="text-align:center"><%- evCell(x.checks.empty_in) %></td>
-            <td style="text-align:center"><%- evCell(x.checks.pod) %></td>
             <td style="text-align:center"><%- evCell(x.checks.load_out) %></td>
+            <td style="text-align:center"><%- evCell(x.checks.pod) %></td>
+            <td style="text-align:center"><%- evCell(x.checks.empty_in) %></td>
             <td><button type="button" class="btn small secondary" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>">View</button></td>
           </tr>
           <% } %>
@@ -593,8 +593,11 @@
         <tr><th>From</th><td><%= l.pickup || '' %></td><th>To</th><td><%= l.delivery || '' %></td></tr>
         <tr><th>From</th><td><%= l.delivery || '' %></td><th>To</th><td><%= l.pickup || '' %></td></tr>
         <% if (l.appointment) { %><tr><th>Appointment</th><td colspan="3"><%= new Date(l.appointment).toLocaleString() %></td></tr><% } %>
+        <% var loT = null, podT = null, emT = null; if (ev && ev.items) { ev.items.forEach(function(it){ if ((it.stage === 'load_out' || it.stage === 'load_in') && (!loT || new Date(it.created_at) < new Date(loT))) loT = it.created_at; if (it.stage === 'pod' && (!podT || new Date(it.created_at) < new Date(podT))) podT = it.created_at; if ((it.stage === 'empty_in' || it.stage === 'empty_return') && (!emT || new Date(it.created_at) < new Date(emT))) emT = it.created_at; }); } %>
         <tr><th>Container</th><td><%= l.container_no || '—' %></td><th>BOL</th><td><%= l.bol_ref || '—' %></td></tr>
-        <tr><th>Load PIN</th><td><%= l.load_pin || '—' %></td><th>Empty PIN</th><td><%= l.empty_pin || '—' %></td></tr>
+        <tr><th>Load PIN</th><td><%= l.load_pin || '—' %></td><th>Ticket time</th><td><%= loT ? new Date(loT).toLocaleString() : '' %></td></tr>
+        <tr><th>P.O.D</th><td colspan="3"><%= podT ? new Date(podT).toLocaleString() : (l.delivered_on ? fmtDate(l.delivered_on) : '') %></td></tr>
+        <tr><th>Empty PIN</th><td><%= l.empty_pin || '—' %></td><th>Ticket time</th><td><%= emT ? new Date(emT).toLocaleString() : (l.returned_on ? fmtDate(l.returned_on) : '') %></td></tr>
         <tr><th>Empty container</th><td colspan="3"><%= l.empty_container || '—' %></td></tr>
         <tr><th>First</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Empty in' : 'Load in' %></td><th>Then</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Load out' : (l.job_type === 'in_out_empty' ? 'Empty out' : 'Load out') %></td></tr>
         <tr><th>Dispatch</th><td><%= l.dispatch_ok ? '✓' : '—' %></td><th>Tickets</th><td><%= l.tickets_ok ? '✓' : '—' %></td></tr>
