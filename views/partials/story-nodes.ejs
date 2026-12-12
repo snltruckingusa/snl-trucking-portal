@@ -1,0 +1,51 @@
+<%# Story nodes (Version 2, 2026-12-12): one story on one line.
+    Each event node shows HOW it stands, not just done/not-done:
+      evidenced — filled navy: the paper is on file (확정)
+      marked    — orange outline: clicked / recorded, paper missing (표시)
+      auto      — dashed: the empty task the POD created by itself
+      pending   — hollow gray: not yet
+    The line ends with the money state: $ confirmed · $ pending.
+    Steps come from lib/story.js buildStory. %>
+<style>
+  .story-nodes { display: flex; align-items: flex-start; gap: 0; margin: 10px 0 4px; }
+  .sn-step { flex: 1; text-align: center; position: relative; padding: 0 2px; }
+  .sn-step::before { content: ''; position: absolute; top: 13px; left: -50%; width: 100%; height: 2px; background: #c9d4de; z-index: 0; }
+  .sn-step:first-child::before { display: none; }
+  .sn-step.evidenced::before { background: #12222f; }
+  .sn-step.marked::before, .sn-step.auto::before { background: #e06a12; }
+  .sn-dot { position: relative; z-index: 1; width: 26px; height: 26px; line-height: 24px; border-radius: 50%; margin: 0 auto; font-size: 13px; font-weight: 700; background: #fff; border: 2px solid #c9d4de; color: #8a9aa8; box-sizing: border-box; }
+  .sn-step.evidenced .sn-dot { background: #12222f; border-color: #12222f; color: #fff; }
+  .sn-step.marked .sn-dot { background: #fdf0e4; border-color: #e06a12; color: #e06a12; }
+  .sn-step.auto .sn-dot { background: #fff; border: 2px dashed #e06a12; color: #e06a12; }
+  .sn-label { margin-top: 4px; font-size: 11px; font-weight: 700; letter-spacing: .02em; color: #12222f; text-transform: uppercase; }
+  .sn-step.pending .sn-label { color: #8a9aa8; }
+  .sn-time { font-size: 11px; color: #5a6b7a; min-height: 14px; }
+  .sn-actor { font-size: 11px; color: #12222f; }
+  .sn-state { font-size: 10px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+  .sn-step.evidenced .sn-state { color: #12222f; }
+  .sn-step.marked .sn-state, .sn-step.auto .sn-state { color: #e06a12; }
+  .sn-step.pending .sn-state { color: #8a9aa8; }
+</style>
+<div class="story-nodes">
+  <% (story.events || []).forEach(function(e){ %>
+  <div class="sn-step <%= e.state %>">
+    <div class="sn-dot"><%= e.state === 'evidenced' || e.state === 'marked' ? '✓' : (e.state === 'auto' ? '↺' : '·') %></div>
+    <div class="sn-label"><%= e.label %></div>
+    <div class="sn-state"><%= e.state === 'evidenced' ? 'Confirmed' : e.state === 'marked' ? 'Marked — no paper' : e.state === 'auto' ? 'Auto — waiting' : 'Pending' %></div>
+    <% if (e.time) { %>
+    <div class="sn-time"><%= new Date(e.time).toLocaleString() %></div>
+    <% } else if (e.dateOnly) { %>
+    <div class="sn-time"><%= fmtDate(e.dateVal) %></div>
+    <% } else { %>
+    <div class="sn-time">—</div>
+    <% } %>
+    <% if (e.actor) { %><div class="sn-actor"><%= e.actor %></div><% } %>
+  </div>
+  <% }) %>
+  <div class="sn-step <%= story.money.pendingTotal === 0 && story.money.hasPieces ? 'evidenced' : 'marked' %>">
+    <div class="sn-dot">$</div>
+    <div class="sn-label">Money</div>
+    <div class="sn-state"><%= money(story.money.total) %></div>
+    <div class="sn-time"><%= money(story.money.confirmedTotal) %> confirmed · <%= money(story.money.pendingTotal) %> pending</div>
+  </div>
+</div>
