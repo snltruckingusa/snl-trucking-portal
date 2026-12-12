@@ -17,7 +17,7 @@ const {
   weekStart, weekEnd, toISODate, addDays, loadTotal,
 } = require('../lib/helpers');
 const { matchLane } = require('../lib/rates');
-const { parseEIR } = require('../lib/eir');
+const { parseEIR, judgeOverweight } = require('../lib/eir');
 const { parseDispatchText, splitDeliveryLine } = require('../lib/dispatch');
 
 // Transaction layer (TRANSACTION-SPLIT, 2026-12-06): after a load's
@@ -231,14 +231,18 @@ async function saveEvidence(loadId, stage, file, username) {
   return { id: r.rows[0].id, extracted };
 }
 
-// Money facts come from the TICKETS (Eric, 2026-11-14): when a load-out
-// ticket is uploaded, the overweight and reefer amounts it proves are
-// applied to the still-pending load automatically (and logged), so the
-// amounts the owner approves are the ticket's amounts — not typed ones.
-// A ticket whose container number disagrees with the load is recorded
-// in the change log for the owner to check; nothing is applied blindly
-// to a confirmed load.
-async function applyTicketMoney(load, stage, extracted, username) {
+// Ticket photos are EVIDENCE ONLY (Story redesign Stage 1,
+// 2026-12-11): an upload never creates a load, never advances one,
+// and never changes money — OCR mixes up digits, and a phantom row
+// or a wrong amount traced back to a ticket read is exactly what
+// this redesign removes. The one thing an upload still does is
+// FLAG a disagreement: a ticket whose container number differs from
+// the load's is recorded in the change log for the owner to check.
+// (Before Stage 1 this function also auto-applied the ticket's
+// overweight and reefer amounts; the overweight now comes from the
+// human-typed cargo weight — see applyWeightJudgment — and the
+// reefer amount is entered on the load like every other amount.)
+async function checkTicketContainer(load, extracted, username) {
   if (!extracted) return;
   if (extracted.container_no && load.container_no
       && extracted.container_no !== String(load.container_no).toUpperCase()) {
@@ -247,44 +251,58 @@ async function applyTicketMoney(load, stage, extracted, username) {
       [load.id, username || null, 'ticket_container', String(load.container_no), extracted.container_no + ' (read from ticket — please check)']
     );
   }
-  if (load.status !== 'pending') return;
-  if (stage === 'load_out') {
-    if (extracted.overweight && num(load.overweight) === 0) {
-      const lane = matchLane(load.delivery);
-      if (lane && lane.ow) {
-        await query('UPDATE loads SET overweight = $1 WHERE id = $2', [lane.ow, load.id]);
-        await query(
-          'INSERT INTO load_changes (load_id, changed_by, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)',
-          [load.id, username || null, 'overweight', '0', String(lane.ow) + ' (auto from load-out ticket)']
-        );
-        load.overweight = lane.ow;
-      }
-    }
-    if (extracted.is_reefer && num(load.reefer) === 0) {
-      // Reefer $75 = $37.50 genset install (this leg) + $37.50 removal
-      // when the empty comes back.
-      await query('UPDATE loads SET reefer = 37.50 WHERE id = $1', [load.id]);
-      await query(
-        'INSERT INTO load_changes (load_id, changed_by, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)',
-        [load.id, username || null, 'reefer', '0', '37.50 (genset install — auto from load-out ticket)']
-      );
-      load.reefer = 37.5;
-    }
+}
+
+// Overweight judgment from the HUMAN-TYPED cargo weight (Eric,
+// 2026-12-11: 무게는 수기, 판정은 자동). Runs after a human saves a
+// weight (Add form, edit form, or the weight endpoint) — never from
+// an upload. Over the limit, the fee is the lane chart's standard
+// O/W amount (the dispatcher's per-load actual still governs: the
+// owner can type over it in the edit form, and this helper only
+// runs on a weight save, so a later manual amount is never undone
+// by an unrelated edit). At or under the limit the fee clears to 0.
+// No judgment is possible without a size — money is left untouched.
+// Every change is logged with the weight and limit that caused it.
+async function applyWeightJudgment(load, username) {
+  const w = num(load.cargo_weight);
+  if (!w) return;
+  const { limit, over } = judgeOverweight(w, load.size, false);
+  if (limit === null) return;
+  let target = num(load.overweight);
+  if (over) {
+    const lane = matchLane(load.delivery);
+    if (lane && lane.ow) target = lane.ow;
+    else return; // over, but this lane has no chart O/W — a human prices it
+  } else {
+    target = 0;
   }
-  if (stage === 'empty_in' && num(load.reefer) === 37.5) {
-    const lo = await query(
-      "SELECT extracted FROM load_evidence WHERE load_id = $1 AND stage = 'load_out' ORDER BY created_at DESC LIMIT 1",
-      [load.id]
-    );
-    const wasReefer = (lo.rows[0] && lo.rows[0].extracted && lo.rows[0].extracted.is_reefer) || extracted.is_reefer;
-    if (wasReefer) {
-      await query('UPDATE loads SET reefer = 75 WHERE id = $1', [load.id]);
-      await query(
-        'INSERT INTO load_changes (load_id, changed_by, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)',
-        [load.id, username || null, 'reefer', '37.50', '75 (genset removal — auto from empty-in ticket)']
-      );
-      load.reefer = 75;
+  if (target === num(load.overweight)) return;
+  await query('UPDATE loads SET overweight = $1 WHERE id = $2', [target, load.id]);
+  await query(
+    'INSERT INTO load_changes (load_id, changed_by, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)',
+    [load.id, username || null, 'overweight', String(num(load.overweight)),
+     `${target} (auto from cargo weight ${Math.round(w).toLocaleString('en-US')} lb / limit ${limit.toLocaleString('en-US')} lb)`]
+  );
+  load.overweight = target;
+}
+
+// Persist the Stage 1 columns (cargo_weight / size) for a load whose
+// main row was just written by insertLoad or the edit UPDATE. Kept
+// as a separate, failure-tolerant write (the confirm-marker pattern):
+// if the schema append has not landed yet, the load itself is still
+// saved and only the weight fields wait for the next save.
+async function saveWeightFields(loadId, body, username) {
+  if (!body || (body.cargo_weight === undefined && body.size === undefined)) return;
+  try {
+    const w = body.cargo_weight === undefined || body.cargo_weight === '' ? null : num(body.cargo_weight);
+    const size = body.size === undefined ? undefined : ((body.size || '').trim().toUpperCase() || null);
+    if (size === undefined) {
+      await query('UPDATE loads SET cargo_weight = $1 WHERE id = $2', [w, loadId]);
+    } else {
+      await query('UPDATE loads SET cargo_weight = $1, size = $2 WHERE id = $3', [w, size, loadId]);
     }
+  } catch (e) {
+    console.error('weight fields save failed (schema append pending?):', e.message);
   }
 }
 
@@ -329,7 +347,7 @@ async function weekClosed(driverId, dateISO) {
 }
 
 const LOG_FIELDS = ['load_date', 'job_type', 'truck_number', 'container_no', 'empty_container', 'empty_pin', 'load_pin', 'bol_ref', 'delivery', 'rate', 'return_fee', 'prepull',
-  'reefer', 'detention', 'overweight', 'fsc', 'miles', 'status', 'yard_fee'];
+  'reefer', 'detention', 'overweight', 'fsc', 'miles', 'status', 'yard_fee', 'cargo_weight', 'size'];
 const MONEY_FIELDS = ['rate', 'prepull', 'reefer', 'detention', 'overweight', 'fsc'];
 
 // Record old -> new for every tracked field that changed. Returns true
@@ -368,6 +386,47 @@ async function evidenceSummary(loadIds) {
     if (row.extracted && row.extracted.overweight) map[row.load_id].ow = true;
     map[row.load_id].items.push(row);
   }
+  return map;
+}
+
+// ---- Story line (Story redesign Stage 1, 2026-12-11) ---------------
+// One load = one story: ORDER → LOAD-OUT → POD → EMPTY-IN → MONEY,
+// each step done or not, with its time. A step's time is the earliest
+// evidence timestamp for that stage; for the two CLICK steps
+// (load-out, empty-in) the click stamp (picked_at / returned_at) is
+// the fallback when no ticket photo exists. Filled = done, blank =
+// not yet. The money step is done when the load is confirmed, and
+// always shows the total so the line ends in the number that matters.
+function storySteps(l, ev) {
+  const firstAt = (stages) => {
+    if (!ev || !ev.items) return null;
+    let best = null;
+    for (const it of ev.items) {
+      if (stages.includes(it.stage) && (!best || new Date(it.created_at) < new Date(best))) best = it.created_at;
+    }
+    return best;
+  };
+  const jt = l.job_type || 'standard';
+  const progIdx = ['scheduled', 'picked', 'delivered', 'returned'].indexOf(l.progress || 'scheduled');
+  const steps = [{ key: 'order', label: 'Order', time: l.created_at || null, done: true }];
+  if (jt === 'in_out_empty') {
+    steps.push({ key: 'load_in', label: 'Load in', time: firstAt(['load_in']), done: !!(ev && ev.load_in > 0) });
+    steps.push({ key: 'empty_out', label: 'Empty out', time: firstAt(['empty_out']), done: !!(ev && ev.empty_out > 0) });
+  } else {
+    const loTime = firstAt(['load_out']) || l.picked_at || null;
+    steps.push({ key: 'load_out', label: 'Load out', time: loTime, done: !!loTime || progIdx >= 1 });
+    const podTime = firstAt(['pod']);
+    steps.push({ key: 'pod', label: 'POD', time: podTime, done: !!podTime || progIdx >= 2, dateOnly: !podTime && !!l.delivered_on, dateVal: l.delivered_on });
+    const emTime = firstAt(['empty_in']) || l.returned_at || null;
+    steps.push({ key: 'empty_in', label: 'Empty in', time: emTime, done: !!emTime || progIdx >= 3, dateOnly: !emTime && !!l.returned_on, dateVal: l.returned_on });
+  }
+  steps.push({ key: 'money', label: 'Money', time: null, done: l.status === 'confirmed', amount: loadTotal(l), status: l.status });
+  return steps;
+}
+
+function storyMap(loads, evidence) {
+  const map = {};
+  for (const l of loads) map[l.id] = storySteps(l, evidence[l.id]);
   return map;
 }
 
@@ -638,6 +697,7 @@ router.get('/', requireLogin, async (req, res) => {
     }
     res.render('loads', {
       loads: r.rows, drivers: drivers.rows, trucks: await truckList(), evidence, emptyMatch, changesByLoad,
+      stories: storyMap(r.rows, evidence),
       myPrepulls: ppData.myPrepulls, pendingPrepulls: ppData.pendingPrepulls,
       filters: { from: req.query.from || '', to: req.query.to || '', driver_id: req.query.driver_id || '', status: req.query.status || '' },
       isAdmin: isAdmin(req), scopedDriverId: scopedDriverId(req),
@@ -776,6 +836,13 @@ router.post('/', requireLogin, async (req, res) => {
     return res.status(403).send('This week is already settled (closed). Ask the owner to add or correct entries.');
   }
   const newId = await insertLoad(req.body, driver_id, scope);
+  // Stage 1: the typed cargo weight + size ride along, and the O/W
+  // fee is judged from them (never from a photo).
+  await saveWeightFields(newId, req.body, req.session.user.username);
+  if (req.body.cargo_weight) {
+    const fresh = await query('SELECT * FROM loads WHERE id = $1', [newId]);
+    if (fresh.rows.length) await applyWeightJudgment(fresh.rows[0], req.session.user.username);
+  }
   // The dispatch capture is the root document of the load (Eric,
   // 2026-11-14): everything on the skeleton was read from it, so the
   // photo itself stays on file as Step 1 evidence — stored durably in
@@ -817,6 +884,11 @@ router.post('/:id/edit', requireLogin, async (req, res) => {
     detention: num(req.body.detention), overweight: num(req.body.overweight),
     fsc: num(req.body.fsc), miles: num(req.body.miles),
     truck_number: req.body.truck_number !== undefined ? (normTruck(req.body.truck_number) || old.truck_number) : (old.truck_number || null),
+    // Stage 1 weight fields: logged here, persisted by saveWeightFields
+    // below (a separate write, so a pending schema append can never
+    // fail the whole edit).
+    ...(req.body.cargo_weight !== undefined ? { cargo_weight: req.body.cargo_weight === '' ? null : num(req.body.cargo_weight) } : {}),
+    ...(req.body.size !== undefined ? { size: (req.body.size || '').trim().toUpperCase() || null } : {}),
     // Only the owner's edit form carries a yard_fee field; any other
     // edit keeps the recorded fee (a driver edit must never wipe it).
     yard_fee: req.body.yard_fee !== undefined ? num(req.body.yard_fee) : num(old.yard_fee),
@@ -888,15 +960,25 @@ router.post('/:id/edit', requireLogin, async (req, res) => {
       }
     }
   }
+  // Stage 1: persist the typed cargo weight + size, then judge the
+  // O/W fee from them.
+  await saveWeightFields(old.id, req.body, req.session.user.username);
+  if (req.body.cargo_weight !== undefined) {
+    const fresh = await query('SELECT * FROM loads WHERE id = $1', [old.id]);
+    if (fresh.rows.length) await applyWeightJudgment(fresh.rows[0], req.session.user.username);
+  }
   await safeSyncLoad(req.params.id);
   res.redirect('/loads');
 });
 
 // Advance the execution progress by one step:
 // scheduled → picked → delivered → returned.
-// A driver may only advance their own loads. The step's evidence photo
-// (LOAD OUT ticket / POD / EMPTY IN ticket) may be attached with the same
-// tap — it is stored durably in the database and OCR-parsed.
+// Story redesign Stage 1 (2026-12-11): the steps move by a human
+// action, never by a photo alone — load-out and empty-in are CLICKS
+// (below), and delivery is the POD photo gate. This legacy one-button
+// endpoint stays for compatibility and follows the same rules: the
+// picked/returned steps delegate to the click path, and the
+// delivered step only moves when a POD photo rides along.
 // Stage reached -> evidence stage name.
 const PROGRESS_EVIDENCE = { picked: 'load_out', delivered: 'pod', returned: 'empty_in' };
 
@@ -905,22 +987,102 @@ router.post('/:id/progress', requireLogin, uploadMem.single('evidence'), async (
   const existing = await query('SELECT * FROM loads WHERE id = $1', [req.params.id]);
   if (!existing.rows.length) return res.redirect('/loads');
   if (scope && existing.rows[0].driver_id !== scope) return res.status(403).send('Forbidden.');
-  const next = nextProgress(existing.rows[0].progress);
-  if (next === 'returned' && !existing.rows[0].returned_on) {
-    await query('UPDATE loads SET progress = $1, returned_on = CURRENT_DATE, delivered_on = COALESCE(delivered_on, CURRENT_DATE) WHERE id = $2', [next, req.params.id]);
-  } else if (next === 'delivered') {
-    // Stamp the delivery date: both clocks (driver pay, claim leg 1)
-    // cut by the delivery week (Eric, 2026-11-28).
-    await query('UPDATE loads SET progress = $1, delivered_on = COALESCE(delivered_on, CURRENT_DATE) WHERE id = $2', [next, req.params.id]);
-  } else {
-    await query('UPDATE loads SET progress = $1 WHERE id = $2', [next, req.params.id]);
-  }
+  const load = existing.rows[0];
+  const next = nextProgress(load.progress);
   if (req.file && PROGRESS_EVIDENCE[next]) {
-    const saved = await saveEvidence(existing.rows[0].id, PROGRESS_EVIDENCE[next], req.file, req.session.user.username);
-    await applyTicketMoney(existing.rows[0], PROGRESS_EVIDENCE[next], saved.extracted, req.session.user.username);
+    const saved = await saveEvidence(load.id, PROGRESS_EVIDENCE[next], req.file, req.session.user.username);
+    await checkTicketContainer(load, saved.extracted, req.session.user.username);
   }
-  await safeSyncLoad(existing.rows[0].id);
+  if (next === 'picked') await clickAdvance(load, 'load_out', req.session.user.username);
+  else if (next === 'delivered' && req.file) await advanceFromPod(load);
+  else if (next === 'returned') await clickAdvance(load, 'empty_in', req.session.user.username);
+  await safeSyncLoad(load.id);
   res.redirect(req.get('Referrer') || '/');
+});
+
+// ---- Click-to-confirm (Story redesign Stage 1, 2026-12-11) --------
+// Load-out and empty-in are one click each: the click stamps the
+// current time (picked_at / returned_at) and moves the step. No
+// photo is required — the ticket photo stays an evidence attachment
+// the driver can add in the same step, and it never moves the load
+// by itself. POD has NO click: the signed POD photo is the gate for
+// the delivered step (see advanceFromPod).
+router.post('/:id/load-out', requireLogin, async (req, res) => {
+  try {
+    const scope = scopedDriverId(req);
+    const existing = await query('SELECT * FROM loads WHERE id = $1', [req.params.id]);
+    if (!existing.rows.length) return res.redirect('/loads');
+    const load = existing.rows[0];
+    if (scope && load.driver_id !== scope) return res.status(403).send('Forbidden.');
+    if (scope && await weekClosed(load.driver_id, fmtDate(load.load_date))) {
+      return res.status(403).send('This week is already settled (closed). Ask the owner to record the pickup.');
+    }
+    await clickAdvance(load, 'load_out', req.session.user.username);
+    await safeSyncLoad(load.id);
+    res.redirect(req.get('Referrer') || '/loads');
+  } catch (e) {
+    console.error('load-out click failed:', e);
+    return res.status(500).send('Load-out confirm failed. Please try again.');
+  }
+});
+
+router.post('/:id/empty-in', requireLogin, async (req, res) => {
+  try {
+    const scope = scopedDriverId(req);
+    const existing = await query('SELECT * FROM loads WHERE id = $1', [req.params.id]);
+    if (!existing.rows.length) return res.redirect('/loads');
+    const load = existing.rows[0];
+    if (scope && load.driver_id !== scope) return res.status(403).send('Forbidden.');
+    if (scope && await weekClosed(load.driver_id, fmtDate(load.load_date))) {
+      return res.status(403).send('This week is already settled (closed). Ask the owner to record the return.');
+    }
+    await clickAdvance(load, 'empty_in', req.session.user.username);
+    await safeSyncLoad(load.id);
+    res.redirect(req.get('Referrer') || '/loads');
+  } catch (e) {
+    console.error('empty-in click failed:', e);
+    return res.status(500).send('Empty-in confirm failed. Please try again.');
+  }
+});
+
+// Manual cargo weight (Story redesign Stage 1, 2026-12-11): the
+// weight is TYPED by a human — the driver at the load-out step, or
+// the owner — and the overweight fee is judged from it on save.
+// This is the only path that turns a weight into money; a ticket
+// photo never does.
+router.post('/:id/weight', requireLogin, async (req, res) => {
+  try {
+    const scope = scopedDriverId(req);
+    const existing = await query('SELECT * FROM loads WHERE id = $1', [req.params.id]);
+    if (!existing.rows.length) return res.redirect('/loads');
+    const load = existing.rows[0];
+    if (scope && load.driver_id !== scope) return res.status(403).send('Forbidden.');
+    if (scope && load.status === 'confirmed') {
+      return res.status(403).send('This load is confirmed. Ask the owner to correct the weight.');
+    }
+    if (scope && await weekClosed(load.driver_id, fmtDate(load.load_date))) {
+      return res.status(403).send('This week is already settled (closed). Ask the owner to record the weight.');
+    }
+    const newVals = {};
+    if (req.body.cargo_weight !== undefined) {
+      newVals.cargo_weight = req.body.cargo_weight === '' ? null : num(req.body.cargo_weight);
+    }
+    if (req.body.size !== undefined) {
+      newVals.size = (req.body.size || '').trim().toUpperCase() || null;
+    }
+    if (!Object.keys(newVals).length) return res.redirect(req.get('Referrer') || '/loads');
+    await logChanges(load.id, req.session.user.username, load, newVals);
+    await saveWeightFields(load.id, req.body, req.session.user.username);
+    const fresh = await query('SELECT * FROM loads WHERE id = $1', [load.id]);
+    if (fresh.rows.length) {
+      await applyWeightJudgment(fresh.rows[0], req.session.user.username);
+      await safeSyncLoad(load.id);
+    }
+    res.redirect(req.get('Referrer') || '/loads');
+  } catch (e) {
+    console.error('weight entry failed:', e);
+    return res.status(500).send('Weight entry failed. Please try again.');
+  }
 });
 
 // Yard drop (Eric, 2026-11-16): after delivery the driver may drop the
@@ -970,30 +1132,68 @@ router.post('/:id/yard-undrop', requireLogin, requireAdmin, async (req, res) => 
   res.redirect(req.get('Referrer') || '/loads');
 });
 
-// Keep a load's execution progress in step with the evidence on file:
-// when the photo for the next stage exists, advance — possibly more
-// than once (e.g. the load-out ticket uploaded after the POD).
-async function advanceProgress(load) {
-  let prog = load.progress;
-  for (let i = 0; i < 3; i++) {
-    const nxt = nextProgress(prog);
-    if (!nxt || nxt === prog) break;
-    const st = PROGRESS_EVIDENCE[nxt];
-    if (!st) break;
-    const cnt = await query(
-      'SELECT COUNT(*) AS n FROM load_evidence WHERE load_id = $1 AND stage = $2',
-      [load.id, st]
-    );
-    if (parseInt(cnt.rows[0].n, 10) < 1) break;
-    if (nxt === 'returned') {
-      await query('UPDATE loads SET progress = $1, returned_on = COALESCE(returned_on, CURRENT_DATE), delivered_on = COALESCE(delivered_on, CURRENT_DATE) WHERE id = $2', [nxt, load.id]);
-    } else if (nxt === 'delivered') {
-      await query('UPDATE loads SET progress = $1, delivered_on = COALESCE(delivered_on, CURRENT_DATE) WHERE id = $2', [nxt, load.id]);
-    } else {
-      await query('UPDATE loads SET progress = $1 WHERE id = $2', [nxt, load.id]);
+// Move a load's step by a deliberate human CONFIRMATION — a click
+// (Story redesign Stage 1, 2026-12-11). Evidence uploads never call
+// this: a photo is proof, not a decision. The terminal-visit submit
+// also lands here, because picking the loads and submitting the
+// visit IS the driver's confirmation for both halves. The click
+// stamps its time (picked_at / returned_at); if the schema append
+// has not landed yet the stamp write degrades to the plain progress
+// update rather than failing the click (the confirm-marker pattern).
+// Returns true when the step actually moved.
+async function clickAdvance(load, step, username) {
+  if (step === 'load_out') {
+    if ((load.job_type || 'standard') === 'in_out_empty') return false;
+    if (load.progress !== 'scheduled') return false;
+    try {
+      await query('UPDATE loads SET progress = $1, picked_at = now() WHERE id = $2', ['picked', load.id]);
+    } catch (e) {
+      console.error('picked_at stamp failed, advancing without it:', e.message);
+      await query('UPDATE loads SET progress = $1 WHERE id = $2', ['picked', load.id]);
     }
-    prog = nxt;
+    await query(
+      'INSERT INTO load_changes (load_id, changed_by, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)',
+      [load.id, username || null, 'progress', 'scheduled', 'picked — load-out confirmed by click']
+    );
+    load.progress = 'picked';
+    return true;
   }
+  if (step === 'empty_in') {
+    if (load.progress !== 'delivered') return false;
+    try {
+      await query(
+        'UPDATE loads SET progress = $1, returned_on = CURRENT_DATE, returned_at = now(), delivered_on = COALESCE(delivered_on, CURRENT_DATE) WHERE id = $2',
+        ['returned', load.id]
+      );
+    } catch (e) {
+      console.error('returned_at stamp failed, advancing without it:', e.message);
+      await query(
+        'UPDATE loads SET progress = $1, returned_on = CURRENT_DATE, delivered_on = COALESCE(delivered_on, CURRENT_DATE) WHERE id = $2',
+        ['returned', load.id]
+      );
+    }
+    await query(
+      'INSERT INTO load_changes (load_id, changed_by, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)',
+      [load.id, username || null, 'progress', 'delivered', 'returned — empty-in confirmed by click']
+    );
+    load.progress = 'returned';
+    return true;
+  }
+  return false;
+}
+
+// The POD photo gate (Story redesign Stage 1): delivery is the one
+// step a photo still moves — the signed POD is the confirmation
+// document, so its upload advances the load to delivered and stamps
+// the delivery date both clocks cut by (Eric, 2026-11-28).
+async function advanceFromPod(load) {
+  if (load.progress !== 'scheduled' && load.progress !== 'picked') return false;
+  await query(
+    'UPDATE loads SET progress = $1, delivered_on = COALESCE(delivered_on, CURRENT_DATE) WHERE id = $2',
+    ['delivered', load.id]
+  );
+  load.progress = 'delivered';
+  return true;
 }
 
 // Attach an evidence photo to a load at any time (a stage the driver
@@ -1008,8 +1208,9 @@ router.post('/:id/evidence', requireLogin, uploadMem.single('photo'), async (req
   if (req.file && stage === 'empty_return') {
     // Eric's flow sheet: the day's first terminal photo is the EMPTY
     // RETURN ticket — it belongs to the EARLIER load whose container
-    // this is, so it is filed there as that load's empty-in ticket
-    // (which also completes that load and settles its reefer half).
+    // this is, so it is filed there as that load's empty-in ticket.
+    // (Stage 1: filing the ticket no longer completes that load by
+    // itself — the Empty-in click does.)
     const me = existing.rows[0];
     let filed = false;
     if (me.empty_container) {
@@ -1019,9 +1220,11 @@ router.post('/:id/evidence', requireLogin, uploadMem.single('photo'), async (req
         [me.driver_id, me.id, String(me.empty_container).toUpperCase()]
       );
       if (prev.rows.length) {
+        // Attach only (Stage 1): the ticket proves the return, but
+        // the step itself moves by the Empty-in CLICK on that load —
+        // a photo never advances a load by itself.
         const saved = await saveEvidence(prev.rows[0].id, 'empty_in', req.file, req.session.user.username);
-        await applyTicketMoney(prev.rows[0], 'empty_in', saved.extracted, req.session.user.username);
-        await advanceProgress(prev.rows[0]);
+        await checkTicketContainer(prev.rows[0], saved.extracted, req.session.user.username);
         await safeSyncLoad(prev.rows[0].id);
         filed = true;
       }
@@ -1030,9 +1233,13 @@ router.post('/:id/evidence', requireLogin, uploadMem.single('photo'), async (req
     return res.redirect(req.get('Referrer') || '/loads');
   }
   if (req.file) {
+    // Attach only (Stage 1): the photo is filed as evidence and a
+    // container disagreement is flagged — nothing else moves. The
+    // one exception is the POD: the signed POD photo is the gate
+    // for the delivered step, so it still advances the load there.
     const saved = await saveEvidence(existing.rows[0].id, stage, req.file, req.session.user.username);
-    await applyTicketMoney(existing.rows[0], stage, saved.extracted, req.session.user.username);
-    await advanceProgress(existing.rows[0]);
+    await checkTicketContainer(existing.rows[0], saved.extracted, req.session.user.username);
+    if (stage === 'pod') await advanceFromPod(existing.rows[0]);
     await safeSyncLoad(existing.rows[0].id);
   }
   res.redirect(req.get('Referrer') || '/loads');
@@ -1466,9 +1673,15 @@ router.post('/prepulls/:id/reject', requireLogin, requireAdmin, async (req, res)
 // missing on one load while the pickup waited on another. Here the
 // SAME uploaded photo is filed as the empty-in ticket on the
 // returned load and as the load-out ticket on the picked-up load,
-// through the same saveEvidence / applyTicketMoney / advanceProgress
-// path the step buttons use — no parallel evidence store, no second
-// progress logic. The money unit stays the load, exactly as before.
+// through the same saveEvidence / clickAdvance path the click
+// buttons use — no parallel evidence store, no second progress
+// logic. The money unit stays the load, exactly as before.
+// Story redesign Stage 1 (2026-12-11): a visit NEVER creates a
+// load. The old "new pickup" branch built a load record out of a
+// gate-photo upload — the creation path behind the phantom rows.
+// Loads are created from the order only (New / Add load); a visit
+// files its photo on loads that already exist, and submitting the
+// visit is the driver's click-confirmation for both halves.
 // Permissions match evidence upload: whoever may upload evidence to
 // a load may file a visit for it, and a driver only ever touches his
 // own loads. Both sides are validated BEFORE any write, so a refused
@@ -1514,11 +1727,14 @@ router.post('/visit', requireLogin, uploadMem.single('photo'), async (req, res) 
   const username = req.session.user.username;
   const back = (msg) => res.redirect('/loads/visit?notice=' + encodeURIComponent(msg));
   try {
+    if (req.body.pickup_mode === 'new') {
+      return back('Loads are created from the order only — enter the load first (New / Add load), then file this visit photo on it. Nothing was saved.');
+    }
     if (!req.file) {
       return back('A visit needs the terminal ticket photo — one photo covers the return and the pickup. Nothing was saved.');
     }
     const returnId = parseInt(req.body.return_load_id, 10) || null;
-    const pickupMode = ['existing', 'new'].includes(req.body.pickup_mode) ? req.body.pickup_mode : 'none';
+    const pickupMode = req.body.pickup_mode === 'existing' ? 'existing' : 'none';
     const pickupId = pickupMode === 'existing' ? (parseInt(req.body.pickup_load_id, 10) || null) : null;
     if (!returnId && pickupMode === 'none') {
       return back('Pick at least one side — an empty return, a pickup, or both. Nothing was saved.');
@@ -1556,7 +1772,6 @@ router.post('/visit', requireLogin, uploadMem.single('photo'), async (req, res) 
       }
     }
     let pickupLoad = null;
-    let newBody = null, newDriverId = null;
     if (pickupMode === 'existing') {
       const r = await query('SELECT * FROM loads WHERE id = $1', [pickupId]);
       if (!r.rows.length) return back('That pickup load no longer exists. Nothing was saved.');
@@ -1570,49 +1785,24 @@ router.post('/visit', requireLogin, uploadMem.single('photo'), async (req, res) 
       if (parseInt(ev.rows[0].n, 10) > 0) {
         return back(`${pickupLoad.container_no || 'That load'} already has its load-out ticket on file. Nothing was saved.`);
       }
-    } else if (pickupMode === 'new') {
-      const container = (req.body.new_container_no || '').trim().toUpperCase();
-      if (!container) return back('A new pickup needs its container number. Nothing was saved.');
-      newDriverId = scope || parseInt(req.body.new_driver_id, 10) || null;
-      if (!newDriverId) return back('Pick the driver for the new load. Nothing was saved.');
-      const date = /^\d{4}-\d{2}-\d{2}$/.test(req.body.new_load_date || '') ? req.body.new_load_date : toISODate(new Date());
-      // Correction policy, the Add form's own rule: drivers cannot add
-      // entries into a closed week.
-      if (scope && await weekClosed(newDriverId, date)) {
-        return res.status(403).send('This week is already settled (closed). Ask the owner to add or correct entries.');
-      }
-      // The new load is built with the Add form's field names and goes
-      // through insertLoad, so it is the same record the Add form
-      // would have made (lane-chart suggestion included).
-      newBody = {
-        load_date: date, container_no: container,
-        bol_ref: req.body.new_bol_ref || '', pickup: (req.body.new_pickup || '').trim() || 'GPA',
-        delivery: req.body.new_delivery || '', appointment_time: '',
-        rate: '', return_fee: '', prepull: '', reefer: '', detention: '', overweight: '', fsc: '', miles: '',
-        ticket_photo: '', notes: '', empty_container: '', empty_pin: '',
-        load_pin: req.body.new_load_pin || '', job_type: 'standard',
-        truck_number: req.body.new_truck_number || '', status: '',
-      };
     }
 
-    // ---- Writes: create the pickup load first when it is new, then
-    // file the one photo on both loads through the existing path. ----
-    if (newBody) {
-      const newId = await insertLoad(newBody, newDriverId, scope);
-      const r = await query('SELECT * FROM loads WHERE id = $1', [newId]);
-      pickupLoad = r.rows[0];
-    }
+    // ---- Writes: file the one photo on both loads through the
+    // existing path, then confirm both steps — submitting the visit
+    // is the driver's click for the return and the pickup alike. ----
     const done = [];
     if (returnLoad) {
       const saved = await saveEvidence(returnLoad.id, 'empty_in', req.file, username);
-      await applyTicketMoney(returnLoad, 'empty_in', saved.extracted, username);
-      await advanceProgress(returnLoad);
+      await checkTicketContainer(returnLoad, saved.extracted, username);
+      await clickAdvance(returnLoad, 'empty_in', username);
+      await safeSyncLoad(returnLoad.id);
       done.push(`${returnLoad.container_no || 'Load'} — empty returned`);
     }
     if (pickupLoad) {
       const saved = await saveEvidence(pickupLoad.id, 'load_out', req.file, username);
-      await applyTicketMoney(pickupLoad, 'load_out', saved.extracted, username);
-      await advanceProgress(pickupLoad);
+      await checkTicketContainer(pickupLoad, saved.extracted, username);
+      await clickAdvance(pickupLoad, 'load_out', username);
+      await safeSyncLoad(pickupLoad.id);
       done.push(`${pickupLoad.container_no || 'Load'} — picked up`);
     }
     const msg = 'Visit recorded: ' + done.join(' · ') + '.';
