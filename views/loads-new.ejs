@@ -6,7 +6,7 @@
 
 <div class="card">
   <h2>Add from dispatch capture or ticket photo (OCR)</h2>
-  <p class="notice">Upload the dispatcher's order capture — the empty container and PIN, load container, PIN and BOL, delivery city, and appointment are read automatically to fill in the form below. A gate ticket or POD photo works too. <b>Read values are suggestions only — always check and fix them before saving.</b></p>
+  <p class="notice">Upload the dispatcher's order capture — the empty container and PIN, load container, PIN and BOL, delivery city, and appointment are read automatically to fill in the form below. <b>Read values are suggestions only — always check and fix them before saving.</b> A gate ticket or POD does not belong here: loads are created from the order only, and ticket photos are filed inside the load's own steps as evidence.</p>
   <form method="POST" action="/loads/ocr" enctype="multipart/form-data">
     <label>Ticket photo</label>
     <input type="file" name="ticket" accept="image/*" required>
@@ -60,6 +60,16 @@
         <div><label>Notes (address as dispatched)</label><input name="notes" value="<%= ocr ? (ocr.notes || '') : '' %>"></div>
         <div><label>Appointment time</label><input type="time" name="appointment_time" value="<%= ocr ? (ocr.appointment_time || '') : '' %>"></div>
       </div>
+      <div class="form-row">
+        <div><label>Cargo weight (lb) — typed</label><input name="cargo_weight" type="number" step="0.01" placeholder="e.g. 49361"></div>
+        <div><label>Container size</label><select name="size">
+          <option value="">—</option>
+          <option value="20">20 ft</option>
+          <option value="40">40 ft</option>
+          <option value="40RF">40 Reefer</option>
+        </select></div>
+      </div>
+      <p class="notice">The weight can also be typed later, at the load-out step. When a weight is saved, the Overweight fee is judged automatically (20 ft: 39,000 lb · 40 ft: 45,000 lb · 40 Reefer: 44,000 lb).</p>
     </div>
     <div class="groupbox">
       <div class="gb-title">3 — Amounts</div>
