@@ -413,9 +413,8 @@
     .view-pane { position: fixed; top: var(--topbar-h, 94px); right: max(0px, calc((100vw - 1820px) / 2)); width: 540px; max-width: 94vw; height: calc(100vh - var(--topbar-h, 94px)); overflow-y: auto; background: #fff; border-left: 1.5px solid #b9c8d8; box-shadow: -6px 0 24px rgba(15,42,74,.18); z-index: 79; padding: 14px 16px 20px; box-sizing: border-box; transition: right .25s ease; }
     .view-pane[hidden] { display: none; }
     body.view-open .shell { max-width: 1820px; padding-right: 540px; box-sizing: border-box; }
-    body.view-open.panel-open .shell { max-width: 2220px; padding-right: 940px; }
-    body.view-open.panel-open .edit-panel { right: max(0px, calc((100vw - 2220px) / 2)); }
-    body.panel-open .view-pane { right: calc(max(0px, calc((100vw - 2220px) / 2)) + 400px); }
+    /* Both-panes-open layout removed 2026-12-12: panes now swap
+       (one at a time), so the shell only ever reserves one pane. */
     .view-pane-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; margin-bottom: 10px; }
     .view-pane-title { font-size: 16px; font-weight: 700; }
     .view-pane-body[hidden] { display: none; }
@@ -580,6 +579,9 @@
     var bodies = panel ? panel.querySelectorAll('[data-edit-panel]') : [];
     function showEdit(id, container) {
       if (!panel) return;
+      /* One pane at a time (Eric, 2026-12-12): Edit replaces View —
+         showing both crushed the list on screens under ~2220px. */
+      if (vPane) { vPane.hidden = true; document.body.classList.remove('view-open'); }
       for (var i = 0; i < bodies.length; i++) {
         bodies[i].hidden = String(bodies[i].getAttribute('data-edit-panel')) !== String(id);
       }
@@ -600,6 +602,7 @@
     if (vPane) {
       var vTitle = document.getElementById('view-pane-title');
       function showView(id, label) {
+        hideEdit();
         var all = document.querySelectorAll('[data-view-panel]');
         for (var i = 0; i < all.length; i++) all[i].hidden = true;
         var bodyEl = document.getElementById('story-body-' + id);
