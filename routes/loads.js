@@ -968,7 +968,9 @@ router.post('/:id/edit', requireLogin, async (req, res) => {
     if (fresh.rows.length) await applyWeightJudgment(fresh.rows[0], req.session.user.username);
   }
   await safeSyncLoad(req.params.id);
-  res.redirect('/loads');
+  // Story v2 place-keeping: an edit saved from the story detail
+  // returns to that same detail, not to the top of the list.
+  res.redirect(req.get('Referrer') || '/loads');
 });
 
 // Advance the execution progress by one step:
