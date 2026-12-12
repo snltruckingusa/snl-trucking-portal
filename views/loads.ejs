@@ -124,14 +124,14 @@
      } else if (jt === 'in_out_load') {
        stages = [
          { key:'load_in', n:2, ref:'empty', title:'Load-in ticket', hint:'One photo of the load-in (gate in) ticket for the container you brought in.' },
-         { key:'load_out', n:3, ref:'load', title:'Load-out ticket', hint:'One photo of the load-out (gate out) ticket. The container number and weights are read from it automatically.' },
+         { key:'load_out', n:3, ref:'load', title:'Load-out ticket', hint:'One photo of the load-out (gate out) ticket — evidence only. The pickup is confirmed by the tap below, and the cargo weight is typed, never read from the photo.' },
          { key:'pod', n:4, ref:'load', title:'POD — delivery complete', hint:'One photo of the signed delivery order (POD).' },
          { key:'empty_in', n:5, ref:'load', title:'Empty-in ticket — this load', hint:'One photo of the empty-return ticket for THIS load’s container, when you bring it back. This closes the job.' }
        ];
      } else {
        stages = [
          { key:'empty_return', n:2, ref:'empty', title:'Empty return ticket', hint:'One photo of the empty-in ticket for the empty you brought into the terminal first.' },
-         { key:'load_out', n:3, ref:'load', title:'Load-out ticket', hint:'One photo of the load-out (gate out) ticket. The container number and weights are read from it automatically.' },
+         { key:'load_out', n:3, ref:'load', title:'Load-out ticket', hint:'One photo of the load-out (gate out) ticket — evidence only. The pickup is confirmed by the tap below, and the cargo weight is typed, never read from the photo.' },
          { key:'pod', n:4, ref:'load', title:'POD — delivery complete', hint:'One photo of the signed delivery order (POD).' },
          { key:'empty_in', n:5, ref:'load', title:'Empty-in ticket — this load', hint:'One photo of the empty-return ticket for THIS load’s container, when you bring it back. This closes the job.' }
        ];
@@ -197,6 +197,31 @@
           <div><label>Photo</label><input type="file" name="photo" accept="image/*" required></div>
           <div style="margin-top:6px"><button class="btn small" type="submit">Upload</button></div>
         </form>
+        <% if (s.key === 'load_out' && l.progress === 'scheduled') { %>
+        <form method="POST" action="/loads/<%= l.id %>/load-out" style="margin-top:10px">
+          <button class="btn" type="submit">Picked up — tap to confirm</button>
+          <span class="notice">No photo needed — the tap stamps the time. The ticket photo above stays as evidence only.</span>
+        </form>
+        <form method="POST" action="/loads/<%= l.id %>/weight" style="margin-top:10px">
+          <div><label>Cargo weight (lb) — type it from the ticket</label><input name="cargo_weight" type="number" step="0.01" value="<%= l.cargo_weight || '' %>" placeholder="e.g. 49361"></div>
+          <div><label>Container size</label><select name="size">
+            <option value="" <%= !l.size ? 'selected' : '' %>>—</option>
+            <% ['20','40','40RF'].forEach(function(sz){ %><option value="<%= sz %>" <%= String(l.size || '').toUpperCase() === sz ? 'selected' : '' %>><%= sz === '40RF' ? '40 Reefer' : sz + ' ft' %></option><% }) %>
+            <% if (l.size && !['20','40','40RF'].includes(String(l.size).toUpperCase())) { %><option value="<%= l.size %>" selected><%= l.size %></option><% } %>
+          </select></div>
+          <div style="margin-top:6px"><button class="btn small secondary" type="submit">Save weight</button></div>
+          <span class="notice">Overweight is judged automatically from the typed weight.</span>
+        </form>
+        <% } %>
+        <% if (s.key === 'empty_in' && l.progress === 'delivered') { %>
+        <form method="POST" action="/loads/<%= l.id %>/empty-in" style="margin-top:10px">
+          <button class="btn" type="submit">Empty returned — tap to confirm</button>
+          <span class="notice">No photo needed — the tap stamps the time and closes the job. The ticket photo above stays as evidence only.</span>
+        </form>
+        <% } %>
+        <% if (s.key === 'pod' && !done) { %>
+        <p class="notice" style="margin-top:8px">The POD is the one photo that moves the job: uploading the signed POD marks the load delivered. There is no button for this step.</p>
+        <% } %>
       </div>
     </details>
     <% }) %>
@@ -345,6 +370,13 @@
           <div><label>Overweight ($)</label><input name="overweight" type="number" step="0.01" value="<%= l.overweight %>"></div>
           <div><label>FSC ($)</label><input name="fsc" type="number" step="0.01" value="<%= l.fsc %>"></div>
           <div><label>Miles</label><input name="miles" type="number" step="0.1" value="<%= l.miles %>"></div>
+          <div><label>Cargo weight (lb) — typed</label><input name="cargo_weight" type="number" step="0.01" value="<%= l.cargo_weight || '' %>"></div>
+          <div><label>Container size</label><select name="size">
+            <option value="" <%= !l.size ? 'selected' : '' %>>—</option>
+            <% ['20','40','40RF'].forEach(function(sz){ %><option value="<%= sz %>" <%= String(l.size || '').toUpperCase() === sz ? 'selected' : '' %>><%= sz === '40RF' ? '40 Reefer' : sz + ' ft' %></option><% }) %>
+            <% if (l.size && !['20','40','40RF'].includes(String(l.size).toUpperCase())) { %><option value="<%= l.size %>" selected><%= l.size %></option><% } %>
+          </select></div>
+          <div class="notice">Saving a weight re-judges the Overweight fee from it (20 ft: 39,000 lb · 40 ft: 45,000 lb · 40 Reefer: 44,000 lb).</div>
         </div>
         <div class="groupbox">
           <div class="gb-title">4 — Actual dates (corrections)</div>
@@ -403,6 +435,7 @@
         <% if (l.confirmed_without_tickets) { %><span class="badge flag">검증 미완</span><% } %>
         <% if (l.yard_drop) { %><span class="badge warn">At yard<%= l.yard_drop_on ? ' since ' + fmtDate(l.yard_drop_on) : '' %></span><% } %>
         <% if (l.evidence_waived) { %><span class="badge warn">증거 없이 완료<%= l.evidence_waived_on ? ' · ' + fmtDate(l.evidence_waived_on) : '' %></span><% } %></p>
+      <%- include('partials/story-line', { steps: (typeof stories !== 'undefined' && stories) ? stories[l.id] : [] }) %>
       <table>
         <tr><th>Date</th><td><%= fmtDate(l.load_date) %></td><th>Driver</th><td><%= l.driver_name %></td></tr>
         <tr><th>Truck</th><td>#<%= l.truck_number || l.driver_truck || '' %></td><th>Job</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Standard' : 'In / Out' %></td></tr>
@@ -424,11 +457,26 @@
         <% if (l.confirm_memo) { %><tr><th>Confirm memo</th><td colspan="3"><%= l.confirm_memo %></td></tr><% } %>
       </table>
       <p><b><%= money(loadTotal(l)) %></b> <span class="notice">Rate <%= money(l.rate) %> · Return <%= money(l.return_fee) %> · Prepull <%= money(l.prepull) %> · Yard <%= money(l.yard_fee || 0) %> · Reefer <%= money(l.reefer) %> · Detention <%= money(l.detention) %><% if (l.detention_status === 'pending') { %> (pending)<% } %> · O/W <%= money(l.overweight) %> · FSC <%= money(l.fsc) %></span></p>
+      <% if (isAdmin || scopedDriverId === l.driver_id) { %>
+      <form method="POST" action="/loads/<%= l.id %>/weight" style="margin:6px 0 10px">
+        <div class="form-row" style="align-items:end">
+          <div><label>Cargo weight (lb) — typed from the ticket</label><input name="cargo_weight" type="number" step="0.01" value="<%= l.cargo_weight || '' %>" placeholder="e.g. 49361"></div>
+          <div><label>Container size</label><select name="size">
+            <option value="" <%= !l.size ? 'selected' : '' %>>—</option>
+            <% ['20','40','40RF'].forEach(function(sz){ %><option value="<%= sz %>" <%= String(l.size || '').toUpperCase() === sz ? 'selected' : '' %>><%= sz === '40RF' ? '40 Reefer' : sz + ' ft' %></option><% }) %>
+            <% if (l.size && !['20','40','40RF'].includes(String(l.size).toUpperCase())) { %><option value="<%= l.size %>" selected><%= l.size %></option><% } %>
+          </select></div>
+          <div><button class="btn small secondary" type="submit">Save weight</button></div>
+        </div>
+        <span class="notice">The Overweight fee is judged automatically from the typed weight — a ticket photo never sets it.</span>
+      </form>
+      <% } %>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
         <% if (isAdmin) { %><button type="button" class="btn small cfm-edit" data-edit-open="<%= l.id %>" data-edit-container="<%= l.container_no || '' %>">EDIT</button><% } %>
         <% if (isAdmin && l.status === 'pending' && !l.dispatch_ok) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/approve-dispatch"><button class="btn small" type="submit">Approve dispatch</button></form><% } %>
         <% if (isAdmin && l.status === 'pending' && l.dispatch_ok && !l.tickets_ok) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/approve-tickets"><button class="btn small secondary" type="submit">Approve tickets</button></form><% } %>
-        <% if (l.progress !== 'returned' && (isAdmin || scopedDriverId === l.driver_id)) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/progress"><button class="btn small secondary" type="submit">Next step</button></form><% } %>
+        <% if (l.progress === 'scheduled' && (l.job_type || 'standard') !== 'in_out_empty' && (isAdmin || scopedDriverId === l.driver_id)) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/load-out"><button class="btn small" type="submit">Load out ✓ — click</button></form><% } %>
+        <% if (l.progress === 'delivered' && (isAdmin || scopedDriverId === l.driver_id)) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/empty-in"><button class="btn small" type="submit">Empty in ✓ — click</button></form><% } %>
         <% if (l.progress === 'delivered' && !l.yard_drop && l.container_no && (isAdmin || scopedDriverId === l.driver_id)) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/yard-drop"><button class="btn small secondary" type="submit">Drop at yard</button></form><% } %>
         <% if (isAdmin && l.yard_drop) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/yard-undrop"><button class="btn small secondary" type="submit">Undo yard drop</button></form><% } %>
         <% if (isAdmin && l.evidence_waived) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/unwaive-evidence"><button class="btn small secondary" type="submit">취소</button></form><% } %>
