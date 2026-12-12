@@ -977,3 +977,16 @@ ALTER TABLE invoice_lines ADD COLUMN IF NOT EXISTS leg1_excluded BOOLEAN NOT NUL
 ALTER TABLE invoice_lines ADD COLUMN IF NOT EXISTS leg1_exclude_memo TEXT;
 ALTER TABLE invoice_lines ADD COLUMN IF NOT EXISTS leg2_excluded BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE invoice_lines ADD COLUMN IF NOT EXISTS leg2_exclude_memo TEXT;
+
+
+-- Story redesign Stage 1 (2026-12-11): manual cargo weight + click
+-- stamps. The cargo weight is typed by a human (never OCR-applied);
+-- the overweight fee is judged from it automatically against the EIR
+-- limits (20ft 39,000 / 40ft 45,000 / 40ft reefer 44,000 lb).
+-- picked_at / returned_at are the timestamps the one-click Load-out
+-- and Empty-in confirmations stamp; delivered_on / returned_on (the
+-- DATE columns) keep their existing meaning for the pay/claim clocks.
+-- Append to the END of schema.sql, after the claim-leg exclusion ALTERs.
+ALTER TABLE loads ADD COLUMN IF NOT EXISTS cargo_weight NUMERIC(10,2);
+ALTER TABLE loads ADD COLUMN IF NOT EXISTS picked_at TIMESTAMPTZ;
+ALTER TABLE loads ADD COLUMN IF NOT EXISTS returned_at TIMESTAMPTZ;
