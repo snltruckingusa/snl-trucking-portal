@@ -22,30 +22,7 @@
           <% pickups.forEach(function(l){ %><option value="<%= l.id %>"><%= fmtDate(l.load_date) %> · <%= l.container_no || '—' %> · <%= l.pickup || '?' %> → <%= l.delivery || '?' %><% if (isAdmin) { %> · <%= l.driver_name %><% } %></option><% }) %>
         </select>
       </div>
-      <div style="margin-top:12px">
-        <label><input type="radio" name="pickup_mode" value="new"> A new load — not entered yet</label>
-        <div class="form-row">
-          <% if (isAdmin) { %>
-          <div><label>Driver</label><select name="new_driver_id">
-            <option value="">-- Select driver --</option>
-            <% drivers.forEach(function(d){ %><option value="<%= d.id %>"><%= d.name %> (#<%= d.truck_number || '' %>)</option><% }) %>
-          </select></div>
-          <% } %>
-          <div><label>Date</label><input type="date" name="new_load_date" value="<%= today %>"></div>
-          <div><label>Truck</label><select name="new_truck_number">
-            <option value="">— The driver's current truck —</option>
-            <% trucks.forEach(function(t){ %><option value="<%= t %>">#<%= t %></option><% }) %>
-          </select></div>
-        </div>
-        <div class="form-row">
-          <div><label>Container # (required for a new load)</label><input name="new_container_no" placeholder="MSKU3613700"></div>
-          <div><label>Load PIN</label><input name="new_load_pin"></div>
-          <div><label>BOL / Reference</label><input name="new_bol_ref"></div>
-          <div><label>Pickup</label><input name="new_pickup" value="GPA"></div>
-          <div><label>Delivery (city)</label><input name="new_delivery"></div>
-        </div>
-        <p class="notice">Amounts stay blank on a new load — the lane chart prefills its suggestion, and this visit's load-out ticket sets the ticket amounts, exactly like the Add form.</p>
-      </div>
+      <p class="notice" style="margin-top:12px">A load that is not entered yet cannot be picked up here — loads are created from the order only. Enter it first (New / Add load), then file this visit's photo on it.</p>
       <div style="margin-top:12px">
         <label><input type="radio" name="pickup_mode" value="none"> No pickup this visit — return only</label>
       </div>
