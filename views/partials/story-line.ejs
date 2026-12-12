@@ -1,0 +1,38 @@
+<%# Story line (Story redesign Stage 1, 2026-12-11): one load on one
+    line — ORDER → LOAD-OUT → POD → EMPTY-IN → MONEY. A filled node
+    is done and carries its time; a hollow node is not yet. Steps are
+    computed server-side (routes/loads.js storySteps): a step's time
+    is the earliest evidence timestamp for its stage, with the click
+    stamp (picked_at / returned_at) as the fallback for click steps. %>
+<style>
+  .story-line { display: flex; align-items: flex-start; gap: 0; margin: 10px 0 4px; }
+  .sl-step { flex: 1; text-align: center; position: relative; padding: 0 2px; }
+  .sl-step::before { content: ''; position: absolute; top: 13px; left: -50%; width: 100%; height: 2px; background: #c9d4de; z-index: 0; }
+  .sl-step:first-child::before { display: none; }
+  .sl-step.done::before { background: #e06a12; }
+  .sl-dot { position: relative; z-index: 1; width: 26px; height: 26px; line-height: 24px; border-radius: 50%; margin: 0 auto; font-size: 13px; font-weight: 700; background: #fff; border: 2px solid #c9d4de; color: #8a9aa8; box-sizing: border-box; }
+  .sl-step.done .sl-dot { background: #12222f; border-color: #12222f; color: #fff; }
+  .sl-step.money.done .sl-dot { background: #e06a12; border-color: #e06a12; }
+  .sl-label { margin-top: 4px; font-size: 11px; font-weight: 700; letter-spacing: .02em; color: #12222f; text-transform: uppercase; }
+  .sl-step:not(.done) .sl-label { color: #8a9aa8; }
+  .sl-time { font-size: 11px; color: #5a6b7a; min-height: 14px; }
+  .sl-amt { font-size: 12px; font-weight: 700; color: #12222f; }
+</style>
+<div class="story-line">
+  <% (steps || []).forEach(function(s){ %>
+  <div class="sl-step <%= s.done ? 'done' : '' %> <%= s.key === 'money' ? 'money' : '' %>">
+    <div class="sl-dot"><%= s.done ? '✓' : '·' %></div>
+    <div class="sl-label"><%= s.label %></div>
+    <% if (s.key === 'money') { %>
+    <div class="sl-amt"><%= money(s.amount) %></div>
+    <div class="sl-time"><%= s.done ? 'Confirmed' : 'Pending' %></div>
+    <% } else if (s.time) { %>
+    <div class="sl-time"><%= new Date(s.time).toLocaleString() %></div>
+    <% } else if (s.dateOnly) { %>
+    <div class="sl-time"><%= fmtDate(s.dateVal) %></div>
+    <% } else { %>
+    <div class="sl-time">—</div>
+    <% } %>
+  </div>
+  <% }) %>
+</div>
