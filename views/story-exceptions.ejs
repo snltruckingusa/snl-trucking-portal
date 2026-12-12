@@ -1,0 +1,106 @@
+<%- include('partials/header', { title: 'Exception tray' }) %>
+<h1>Exception tray — 예외함</h1>
+<p class="notice" style="border-left:4px solid #b3261e;padding-left:10px">Everything that cannot complete on its own lives here — and only here.
+The main flow never carries it. A manual confirm or a manual entry exists <b>only</b> in this tray, always with a memo.</p>
+<% if (notice) { %><div class="card"><p><b><%= notice %></b></p></div><% } %>
+<% if (error) { %><div class="card"><p><%= error %></p></div><% } %>
+
+<div class="card">
+  <h2>Open closings — empty not returned</h2>
+  <p>The closing half of a delivered load waits here until the empty returns.
+     It never expires on its own: close it only with a memo stating the facts
+     (the money then counts in this week, memo on the record).</p>
+  <% if (!open.length) { %><p>None.</p><% } else { %>
+  <table>
+    <tr><th>Delivered</th><th>Driver</th><th>Container</th><th>Delivery</th><th>Closing amount</th><th>Open for</th><th>Story</th><th>Close with memo</th></tr>
+    <% for (const t of open) { %>
+    <tr>
+      <td><%= fmtDate(t.txn_date) || fmtDate(t.load_delivered_on) %></td>
+      <td><%= t.driver_name %></td>
+      <td><%= t.container_no || '—' %></td>
+      <td><%= t.delivery || '' %></td>
+      <td><%= money(t.total) %></td>
+      <td><%= t.ageDays %>d</td>
+      <td><% if (t.load_id) { %><a href="/stories/<%= t.load_id %>">Open</a><% } %></td>
+      <td>
+        <form method="POST" action="/stories/exceptions/<%= t.id %>/memo-close" class="form-row">
+          <input type="text" name="confirm_memo" placeholder="Facts — why this closes without the return" required>
+          <button type="submit" class="small">Memo-close</button>
+        </form>
+      </td>
+    </tr>
+    <% } %>
+  </table>
+  <% } %>
+</div>
+
+<div class="card">
+  <h2>Counted, but its evidence is not confirmed</h2>
+  <p>Money whose own gate has not confirmed it: a click marked the step, but the paper
+     is not on file. When the paper lands, the piece confirms <b>automatically</b> —
+     this list is what is still waiting. Confirm by hand only when the gate passes;
+     otherwise close it with a memo stating the facts.</p>
+  <% if (!unevidenced.length) { %><p>None.</p><% } else { %>
+  <table>
+    <tr><th>Date</th><th>Driver</th><th>Container</th><th>Piece</th><th>Gate</th><th>Amount</th><th>Story</th><th>Confirm / memo-close</th></tr>
+    <% for (const t of unevidenced) { %>
+    <tr>
+      <td><%= fmtDate(t.txn_date) %></td>
+      <td><%= t.driver_name %></td>
+      <td><%= t.container_no || '—' %></td>
+      <td><%= t.type %></td>
+      <td><%= t.gateLabel || t.gateStage %></td>
+      <td><%= money(t.total) %></td>
+      <td><% if (t.load_id) { %><a href="/stories/<%= t.load_id %>">Open</a><% } %></td>
+      <td>
+        <form method="POST" action="/stories/exceptions/<%= t.id %>/confirm" style="display:inline">
+          <button type="submit" class="small">Confirm</button>
+        </form>
+        <form method="POST" action="/stories/exceptions/<%= t.id %>/memo-close" class="form-row" style="display:inline-flex">
+          <input type="text" name="confirm_memo" placeholder="Memo — the facts" required>
+          <button type="submit" class="small secondary">Memo-close</button>
+        </form>
+      </td>
+    </tr>
+    <% } %>
+  </table>
+  <% } %>
+</div>
+
+<div class="card">
+  <h2>Manual exception entry</h2>
+  <p>An amount no event chain produced — a correction, a one-off agreement.
+     Rare by design (about 1 in 100). The memo is required and stays on the record.</p>
+  <form method="POST" action="/stories/exceptions/manual">
+    <div class="form-row">
+      <div><label>Driver</label>
+        <select name="driver_id" required><option value="">— Select driver —</option><% for (const d of drivers) { %><option value="<%= d.id %>"><%= d.name %></option><% } %></select></div>
+      <div><label>Date</label><input type="date" name="entry_date" value="<%= fmtDate(new Date()) %>"></div>
+      <div><label>Amount $</label><input type="number" step="0.01" min="0" name="amount" required></div>
+      <div><label>Container (if any)</label><input type="text" name="container_no"></div>
+      <div><label>Description</label><input type="text" name="description"></div>
+    </div>
+    <div class="form-row">
+      <div style="flex:1"><label>Memo — the facts (required)</label><input type="text" name="memo" required style="width:100%"></div>
+      <div><button type="submit">Record entry</button></div>
+    </div>
+  </form>
+  <% if (manual.length) { %>
+  <h3 style="margin-top:14px">Manual entries on record</h3>
+  <table>
+    <tr><th>Date</th><th>Driver</th><th>Container</th><th>Description</th><th>Amount</th><th>Memo</th><th>By</th></tr>
+    <% for (const t of manual) { %>
+    <tr>
+      <td><%= fmtDate(t.txn_date) %></td>
+      <td><%= t.driver_name %></td>
+      <td><%= t.container_no || '—' %></td>
+      <td><%= t.delivery || '' %></td>
+      <td><%= money(t.total) %></td>
+      <td><%= t.confirm_memo || '' %></td>
+      <td><%= t.confirmed_by || '' %></td>
+    </tr>
+    <% } %>
+  </table>
+  <% } %>
+</div>
+<%- include('partials/footer') %>
