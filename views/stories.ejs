@@ -1,0 +1,46 @@
+<%- include('partials/header', { title: 'Stories' }) %>
+<h1>Stories</h1>
+<p class="notice" style="border-left:4px solid #e06a12;padding-left:10px">One container = one story: <b>Order → Load out → POD → Empty in → Money</b>.
+A click only <b>marks</b> a step — money <b>confirms</b> when the step's paper lands.
+This list is for looking; everything is done inside a story.</p>
+<% if (notice) { %><div class="alert"><%= notice %></div><% } %>
+<div class="card">
+  <form method="GET" action="/stories" class="form-row" style="align-items:end">
+    <div><label>Week of (Sun)</label><input type="date" name="week" value="<%= weekISO %>"></div>
+    <div><button type="submit">View</button>
+      <a class="btn secondary" href="/stories?week=<%= prevWeek %>">← Previous week</a>
+      <a class="btn secondary" href="/stories?week=<%= nextWeek %>">Next week →</a>
+      <% if (isAdmin) { %><a class="btn secondary" href="/stories/exceptions">Exception tray</a><% } %></div>
+  </form>
+  <p style="margin-top:10px"><b><%= weekISO %> ~ <%= weekEndISO %></b> · Sun–Sat — the settlement week.</p>
+  <% if (!stories.length) { %><p class="notice">No stories this week.</p><% } %>
+  <% for (const s of stories) { const l = loadsById[s.loadId]; %>
+  <div style="border:1px solid #e5e7eb;border-radius:10px;padding:10px 14px;margin-top:12px">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:baseline">
+      <a href="/stories/<%= s.loadId %>" style="font-size:17px"><b><%= s.container || '(no container yet)' %></b></a>
+      <span><%= l.driver_name %><% if (l.truck_number) { %> · #<%= l.truck_number %><% } %></span>
+      <span><%= l.pickup || 'GPA' %> → <%= l.delivery || '' %></span>
+      <span class="notice"><%= fmtDate(l.load_date) %> · <%= PROGRESS_LABELS[l.progress] || l.progress %></span>
+      <% if (s.state === 'exception') { %><span style="color:#b3261e"><b>Exception</b></span><% } else if (s.state === 'complete') { %><span style="color:#2e7d32"><b>Complete</b></span><% } %>
+      <span style="margin-left:auto"><a class="btn small" href="/stories/<%= s.loadId %>">Open story</a></span>
+    </div>
+    <%- include('partials/story-nodes', { story: s }) %>
+  </div>
+  <% } %>
+</div>
+<% if (openEarlier && openEarlier.length) { %>
+<div class="card">
+  <h2>Still open from earlier weeks</h2>
+  <p class="notice">A story does not vanish because its week turned — it stays here until its empty comes back.</p>
+  <% for (const s of openEarlier) { %>
+  <div style="border:1px solid #e5e7eb;border-radius:10px;padding:10px 14px;margin-top:12px">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:baseline">
+      <a href="/stories/<%= s.loadId %>" style="font-size:17px"><b><%= s.container || '(no container yet)' %></b></a>
+      <span style="margin-left:auto"><a class="btn small" href="/stories/<%= s.loadId %>">Open story</a></span>
+    </div>
+    <%- include('partials/story-nodes', { story: s }) %>
+  </div>
+  <% } %>
+</div>
+<% } %>
+<%- include('partials/footer') %>
