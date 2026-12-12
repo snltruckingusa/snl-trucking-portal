@@ -1,0 +1,247 @@
+<%- include('partials/header', { title: 'Story ' + (load.container_no || load.id) }) %>
+<p><a href="/stories">← All stories</a><% if (isAdmin) { %> · <a href="/stories/exceptions">Exception tray</a><% } %></p>
+<h1><%= load.container_no || '(no container yet)' %> <small style="font-size:14px;color:#5a6b7a"><%= load.pickup || 'GPA' %> → <%= load.delivery || '' %></small></h1>
+<p><%= load.driver_name %><% if (load.truck_number) { %> · Truck #<%= load.truck_number %><% } %>
+   · <%= fmtDate(load.load_date) %> · <%= PROGRESS_LABELS[load.progress] || load.progress %>
+   <% if (load.status === 'confirmed') { %> · <b>Confirmed</b><% } %>
+   <% if (load.evidence_waived) { %> · <span style="color:#b3261e"><b>Evidence waived by owner</b></span><% } %></p>
+<% if (notice) { %><div class="alert"><%= notice %></div><% } %>
+
+<div class="card">
+  <%- include('partials/story-nodes', { story }) %>
+  <p class="notice">A node is <b>Confirmed</b> when its paper is on file, <b>Marked</b> when a click recorded the step without paper.
+  The empty task appears by itself the moment the POD lands — nobody creates it.</p>
+</div>
+
+<% if (story.exceptions.length) { %>
+<div class="card" style="border-left:4px solid #b3261e">
+  <h2>Why this story is in the exception tray</h2>
+  <% for (const x of story.exceptions) { %><p>• <%= x.text %></p><% } %>
+  <% if (isAdmin) { %><p><a class="btn secondary" href="/stories/exceptions">Open the exception tray</a></p><% } %>
+</div>
+<% } %>
+
+<% if (canAct) { %>
+<div class="card">
+  <h2>Do the next step — here, and only here</h2>
+  <% const jt = load.job_type || 'standard'; %>
+  <% if (jt === 'standard' || jt === 'in_out_load') { %>
+    <% if (load.progress === 'scheduled') { %>
+    <form method="POST" action="/loads/<%= load.id %>/load-out" style="display:inline">
+      <button type="submit">Mark load-out (click)</button>
+    </form>
+    <span class="notice">The click marks the step. The money confirms when the load-out ticket is filed below.</span>
+    <% } %>
+    <% if (load.progress === 'scheduled' || load.progress === 'picked') { %>
+    <form method="POST" action="/loads/<%= load.id %>/evidence" enctype="multipart/form-data" style="margin-top:12px">
+      <input type="hidden" name="stage" value="pod">
+      <label><b>POD photo — the one hard document.</b> Filing it delivers the load, confirms the delivery half, and creates the empty task.</label>
+      <div class="form-row"><input type="file" name="photo" accept="image/*" required><button type="submit">File POD</button></div>
+    </form>
+    <% } %>
+    <% if (load.progress === 'delivered') { %>
+    <form method="POST" action="/loads/<%= load.id %>/empty-in" style="display:inline">
+      <button type="submit">Mark empty-in (click)</button>
+    </form>
+    <span class="notice">The click marks the return. The closing half confirms when the empty-in ticket is filed below.</span>
+    <% if (!load.yard_drop) { %>
+    <form method="POST" action="/loads/<%= load.id %>/yard-drop" style="display:inline">
+      <button type="submit" class="secondary">Drop empty at the yard instead</button>
+    </form>
+    <% } %>
+    <% } %>
+    <% if (load.yard_drop && isAdmin) { %>
+    <form method="POST" action="/loads/<%= load.id %>/yard-undrop" style="display:inline">
+      <button type="submit" class="secondary">Undo yard drop</button>
+    </form>
+    <% } %>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:12px">
+      <form method="POST" action="/loads/<%= load.id %>/evidence" enctype="multipart/form-data">
+        <input type="hidden" name="stage" value="load_out">
+        <label>Load-out ticket</label>
+        <div class="form-row"><input type="file" name="photo" accept="image/*" required><button type="submit" class="secondary">File ticket</button></div>
+      </form>
+      <form method="POST" action="/loads/<%= load.id %>/evidence" enctype="multipart/form-data">
+        <input type="hidden" name="stage" value="empty_in">
+        <label>Empty-in ticket</label>
+        <div class="form-row"><input type="file" name="photo" accept="image/*" required><button type="submit" class="secondary">File ticket</button></div>
+      </form>
+    </div>
+  <% } else if (jt === 'in_out_empty') { %>
+    <div style="display:flex;gap:16px;flex-wrap:wrap">
+      <form method="POST" action="/loads/<%= load.id %>/evidence" enctype="multipart/form-data">
+        <input type="hidden" name="stage" value="load_in">
+        <label>Load-in ticket</label>
+        <div class="form-row"><input type="file" name="photo" accept="image/*" required><button type="submit" class="secondary">File ticket</button></div>
+      </form>
+      <form method="POST" action="/loads/<%= load.id %>/evidence" enctype="multipart/form-data">
+        <input type="hidden" name="stage" value="empty_out">
+        <label>Empty-out ticket</label>
+        <div class="form-row"><input type="file" name="photo" accept="image/*" required><button type="submit" class="secondary">File ticket</button></div>
+      </form>
+    </div>
+  <% } %>
+  <form method="POST" action="/loads/<%= load.id %>/weight" style="margin-top:14px">
+    <label><b>Cargo weight (typed by a human — the overweight fee is judged from it automatically)</b></label>
+    <div class="form-row">
+      <input type="number" name="cargo_weight" step="1" min="0" value="<%= load.cargo_weight || '' %>" placeholder="lb">
+      <select name="size">
+        <option value="">Size…</option>
+        <% for (const sz of ['20','40','40HC','40RF','45']) { %><option value="<%= sz %>" <%= (load.size || '') === sz ? 'selected' : '' %>><%= sz %></option><% } %>
+      </select>
+      <button type="submit" class="secondary">Save weight</button>
+    </div>
+  </form>
+  <form method="POST" action="/loads/<%= load.id %>/detention" enctype="multipart/form-data" style="margin-top:14px">
+    <label><b>Detention</b> — dispatcher-approved amounts only.
+      <% if (num(load.detention) > 0) { %>Current: <%= money(load.detention) %> (<%= load.detention_status %>)<% } %></label>
+    <div class="form-row">
+      <input type="number" name="amount" step="0.01" min="0" placeholder="$">
+      <input type="file" name="photo" accept="image/*">
+      <button type="submit" class="secondary">Save detention</button>
+      <% if (isAdmin && load.detention_status === 'pending') { %>
+      <button type="submit" class="secondary" formaction="/loads/<%= load.id %>/detention-approve" formmethod="POST">Approve</button>
+      <button type="submit" class="secondary" formaction="/loads/<%= load.id %>/detention-reject" formmethod="POST">Reject</button>
+      <% } %>
+    </div>
+  </form>
+  <form method="POST" action="/loads/prepulls" enctype="multipart/form-data" style="margin-top:14px">
+    <label><b>Prepull — another driver did a piece of this story</b> (load-out +$75 / empty return +$60; the terminal ticket photo is required)</label>
+    <div class="form-row">
+      <% if (isAdmin) { %>
+      <select name="driver_id"><% for (const d of drivers) { %><option value="<%= d.id %>"><%= d.name %></option><% } %></select>
+      <% } %>
+      <select name="kind"><option value="load_out">Load out (+$75)</option><option value="empty_return">Empty return (+$60)</option></select>
+      <input type="hidden" name="container_no" value="<%= load.container_no || '' %>">
+      <input type="date" name="work_date" value="<%= fmtDate(new Date()) %>">
+      <input type="file" name="photo" accept="image/*" required>
+      <button type="submit" class="secondary">Submit prepull</button>
+    </div>
+  </form>
+</div>
+<% } %>
+
+<div class="card">
+  <h2>Money — where every number comes from</h2>
+  <table>
+    <tr><th>Component</th><th>Amount</th><th>Source</th></tr>
+    <% const srcNote = { rate: 'lane chart / dispatcher actual', return_fee: 'load record', prepull: 'load record (prepull pieces settle via the tray)', reefer: 'reefer toggle on the load (genset used)', detention: 'dispatcher-approved entry', overweight: 'judged from the typed cargo weight', fsc: 'lane chart', yard_fee: 'yard drop (−$60) / yard work' }; %>
+    <% for (const c of story.money.components) { %>
+    <tr><td><%= c.label %></td><td><%= money(c.amount) %></td><td class="notice"><%= srcNote[c.key] || '' %></td></tr>
+    <% } %>
+    <tr><td><b>Total</b></td><td><b><%= money(story.money.total) %></b></td><td></td></tr>
+  </table>
+  <% if (story.money.hasPieces) { %>
+  <h3 style="margin-top:14px">Pieces — money follows the events</h3>
+  <table>
+    <tr><th>Piece</th><th>Event</th><th>Pays</th><th>Date</th><th>Amount</th><th>State</th></tr>
+    <% for (const p of story.money.pieces) { %>
+    <tr>
+      <td><%= p.label %></td>
+      <td><%= p.eventKey.replace('_', ' ') %></td>
+      <td><%= p.driverName || '' %></td>
+      <td><%= p.dateISO ? fmtDate(p.dateISO) : '—' %></td>
+      <td><%= money(p.amount) %></td>
+      <td><%= p.state === 'confirmed' ? 'Confirmed (evidence)' : p.state === 'memo_closed' ? 'Memo-closed' + (p.confirmMemo ? ': ' + p.confirmMemo : '') : p.state === 'open' ? 'Open — waiting for the return' : 'Counted — ' + (p.gateLabel ? p.gateLabel + ' not confirmed' : 'not confirmed') %></td>
+    </tr>
+    <% } %>
+  </table>
+  <p><b><%= money(story.money.confirmedTotal) %> confirmed · <%= money(story.money.pendingTotal) %> pending</b> of <%= money(story.money.total) %>.</p>
+  <% } else { %>
+  <p class="notice">This story predates the transaction era (delivered before 2026-12-06) — its money state lives on the load record and its sealed settlement, unchanged.</p>
+  <% } %>
+</div>
+
+<div class="card">
+  <h2>Documents on file</h2>
+  <% if (!evidenceItems.length) { %><p class="notice">None yet.</p><% } else { %>
+  <table>
+    <tr><th>Stage</th><th>Filed</th><th>By</th><th>Photo</th><% if (isAdmin) { %><th>Manage</th><% } %></tr>
+    <% for (const e of evidenceItems) { %>
+    <tr>
+      <td><%= e.stage %></td>
+      <td><%= new Date(e.created_at).toLocaleString() %></td>
+      <td><%= e.uploaded_by || '' %></td>
+      <td><a href="/loads/evidence/<%= e.id %>/photo" target="_blank">View</a></td>
+      <% if (isAdmin) { %>
+      <td>
+        <form method="POST" action="/loads/evidence/<%= e.id %>/stage" style="display:inline">
+          <select name="stage"><% for (const st of ['load_out','pod','empty_in','detention','other','empty_return','load_in','empty_out']) { %><option value="<%= st %>" <%= e.stage === st ? 'selected' : '' %>><%= st %></option><% } %></select>
+          <button type="submit" class="small secondary">Move</button>
+        </form>
+        <a class="btn small danger" href="/loads/evidence/<%= e.id %>/delete-form">Delete</a>
+      </td>
+      <% } %>
+    </tr>
+    <% } %>
+  </table>
+  <% } %>
+  <% if (canAct) { %>
+  <form method="POST" action="/loads/<%= load.id %>/evidence" enctype="multipart/form-data" style="margin-top:10px">
+    <div class="form-row">
+      <select name="stage"><% for (const st of ['load_out','pod','empty_in','detention','other','load_in','empty_out']) { %><option value="<%= st %>"><%= st %></option><% } %></select>
+      <input type="file" name="photo" accept="image/*" required>
+      <button type="submit" class="secondary">Attach document</button>
+    </div>
+  </form>
+  <% } %>
+</div>
+
+<% if (canAct) { %>
+<div class="card">
+  <h2>Edit the record</h2>
+  <form method="POST" action="/loads/<%= load.id %>/edit">
+    <div class="form-row">
+      <div><label>Date</label><input type="date" name="load_date" value="<%= fmtDate(load.load_date) %>"></div>
+      <div><label>Container</label><input type="text" name="container_no" value="<%= load.container_no || '' %>"></div>
+      <div><label>BOL / Ref</label><input type="text" name="bol_ref" value="<%= load.bol_ref || '' %>"></div>
+      <div><label>Pickup</label><input type="text" name="pickup" value="<%= load.pickup || '' %>"></div>
+      <div><label>Delivery (city)</label><input type="text" name="delivery" value="<%= load.delivery || '' %>"></div>
+      <div><label>Appointment time</label><input type="time" name="appointment_time" value="<%= apptTime %>"></div>
+    </div>
+    <div class="form-row">
+      <div><label>Rate</label><input type="number" step="0.01" name="rate" value="<%= num(load.rate) %>"></div>
+      <div><label>Return</label><input type="number" step="0.01" name="return_fee" value="<%= num(load.return_fee) %>"></div>
+      <div><label>P/P</label><input type="number" step="0.01" name="prepull" value="<%= num(load.prepull) %>"></div>
+      <div><label>Reefer</label><input type="number" step="0.01" name="reefer" value="<%= num(load.reefer) %>"></div>
+      <div><label>Detention</label><input type="number" step="0.01" name="detention" value="<%= num(load.detention) %>"></div>
+      <div><label>O/W</label><input type="number" step="0.01" name="overweight" value="<%= num(load.overweight) %>"></div>
+      <div><label>FSC</label><input type="number" step="0.01" name="fsc" value="<%= num(load.fsc) %>"></div>
+      <div><label>Miles</label><input type="number" step="0.01" name="miles" value="<%= num(load.miles) %>"></div>
+      <% if (isAdmin) { %><div><label>Yard fee</label><input type="number" step="0.01" name="yard_fee" value="<%= num(load.yard_fee) %>"></div><% } %>
+    </div>
+    <div class="form-row">
+      <div><label>Empty container (return leg)</label><input type="text" name="empty_container" value="<%= load.empty_container || '' %>"></div>
+      <div><label>Empty PIN</label><input type="text" name="empty_pin" value="<%= load.empty_pin || '' %>"></div>
+      <div><label>Load PIN</label><input type="text" name="load_pin" value="<%= load.load_pin || '' %>"></div>
+      <div><label>Job type</label>
+        <select name="job_type"><% for (const j of ['standard','in_out_empty','in_out_load']) { %><option value="<%= j %>" <%= (load.job_type || 'standard') === j ? 'selected' : '' %>><%= j %></option><% } %></select></div>
+      <div><label>Truck</label>
+        <select name="truck_number"><option value="">—</option><% for (const t of trucks) { %><option value="<%= t %>" <%= (load.truck_number || '') === t ? 'selected' : '' %>><%= t %></option><% } %></select></div>
+      <% if (isAdmin) { %>
+      <div><label>Delivered on (correction)</label><input type="date" name="delivered_on" value=""></div>
+      <div><label>Returned on (correction)</label><input type="date" name="returned_on" value=""></div>
+      <% } %>
+    </div>
+    <div><label>Notes (full address + appointment details)</label><textarea name="notes" rows="2" style="width:100%"><%= load.notes || '' %></textarea></div>
+    <input type="hidden" name="status" value="<%= load.status %>">
+    <input type="hidden" name="cargo_weight" value="<%= load.cargo_weight || '' %>">
+    <input type="hidden" name="size" value="<%= load.size || '' %>">
+    <p><button type="submit">Save edits</button>
+    <a class="btn danger" href="/loads/<%= load.id %>/delete-form">Delete this load</a></p>
+  </form>
+</div>
+<% } %>
+
+<div class="card">
+  <h2>History — the story is the audit record</h2>
+  <% if (!changes.length) { %><p class="notice">No changes recorded.</p><% } else { %>
+  <table>
+    <tr><th>When</th><th>Who</th><th>Field</th><th>Was</th><th>Now</th></tr>
+    <% for (const c of changes) { %>
+    <tr><td><%= new Date(c.created_at).toLocaleString() %></td><td><%= c.changed_by || '' %></td><td><%= c.field %></td><td><%= c.old_value || '' %></td><td><%= c.new_value || '' %></td></tr>
+    <% } %>
+  </table>
+  <% } %>
+</div>
+<%- include('partials/footer') %>
