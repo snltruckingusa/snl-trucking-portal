@@ -225,9 +225,27 @@ router.post('/upload', requireLogin, uploadMem.single('file'), async (req, res) 
 
 router.post('/:id/confirm', requireLogin, async (req, res) => {
   if (!isAdmin(req)) return res.status(403).send('Forbidden.');
-  const r = await query("UPDATE documents SET status = 'confirmed' WHERE id = $1 RETURNING driver_id", [req.params.id]);
+  let r;
+  if (req.body && 'expires_on' in req.body) {
+    // The review form carries a date field: drivers often upload a card
+    // without its expiry, so the owner sets it here as he confirms.
+    const exp = req.body.expires_on && /^\d{4}-\d{2}-\d{2}$/.test(req.body.expires_on) ? req.body.expires_on : null;
+    r = await query("UPDATE documents SET status = 'confirmed', expires_on = $2 WHERE id = $1 RETURNING driver_id", [req.params.id, exp]);
+  } else {
+    r = await query("UPDATE documents SET status = 'confirmed' WHERE id = $1 RETURNING driver_id", [req.params.id]);
+  }
   const back = r.rows.length ? '?driver_id=' + r.rows[0].driver_id : '';
   res.redirect('/documents' + back + (back ? '&' : '?') + 'notice=' + encodeURIComponent('Document confirmed.'));
+});
+
+// Admin sets or clears a document's expiry date without re-uploading
+// the file (e.g. fixing a wrong date on a card already on file).
+router.post('/:id/expiry', requireLogin, async (req, res) => {
+  if (!isAdmin(req)) return res.status(403).send('Forbidden.');
+  const exp = req.body.expires_on && /^\d{4}-\d{2}-\d{2}$/.test(req.body.expires_on) ? req.body.expires_on : null;
+  const r = await query('UPDATE documents SET expires_on = $2 WHERE id = $1 RETURNING driver_id', [req.params.id, exp]);
+  const back = r.rows.length ? '?driver_id=' + r.rows[0].driver_id : '';
+  res.redirect('/documents' + back + (back ? '&' : '?') + 'notice=' + encodeURIComponent('Expiry date saved.'));
 });
 
 router.get('/:id/download', requireLogin, async (req, res) => {
