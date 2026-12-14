@@ -135,7 +135,7 @@
       <td><%= categories[doc.category] || doc.category %></td>
       <td><a href="/documents/<%= doc.id %>/download"><%= doc.original_name %></a></td>
       <td><%= fmtDate(doc.uploaded_at) %></td>
-      <td><% if (doc.expires_on) { %><%= fmtDate(doc.expires_on) %><% var xi = expiryInfo(doc.expires_on); if (xi) { %> <span class="badge <%= xi.cls %>"><%= xi.label %></span><% } %><% } else { %>—<% } %></td>
+      <td><% if (doc.expires_on) { %><%= fmtDate(doc.expires_on) %><% var xi = expiryInfo(doc.expires_on); if (xi) { %> <span class="badge <%= xi.cls %>"><%= xi.label %></span><% } %><% } else { %>—<% } %><% if (isAdmin) { %><form method="POST" action="/documents/<%= doc.id %>/expiry" style="margin-top:4px"><input type="date" name="expires_on" value="<%= doc.expires_on ? fmtDate(doc.expires_on) : '' %>" style="width:135px"> <button class="btn small" type="submit">Save</button></form><% } %></td>
       <td><% if (doc.status === 'pending') { %><span class="badge warn">Pending</span><% } else { %>On file<% } %><% if (doc.is_duplicate) { %> <span class="badge">Duplicate</span><% } %><% if (doc.signed_by) { %> <span class="badge ok">Signed</span><% } %></td>
       <td><% if (canSign(doc.category) && (doc.mime_type || '').indexOf('pdf') !== -1 && !doc.signed_by && (doc.original_name || '').indexOf('(signed') === -1) { %><a class="btn small" href="/documents/<%= doc.id %>/sign">Sign</a><% } %></td>
     </tr>
@@ -175,7 +175,7 @@
     <b>Document — <%= doc.driver_name %></b> (#<%= doc.truck_number || '' %>) · <%= categories[doc.category] || doc.category %> · <a href="/documents/<%= doc.id %>/download"><%= doc.original_name %></a> · uploaded <%= fmtDate(doc.uploaded_at) %><% if (doc.expires_on) { %> · expires <%= fmtDate(doc.expires_on) %><% } %>
     <% if (doc.upload_reason) { %><br><span class="badge warn">Reason for this upload</span> <%= doc.upload_reason %><% } %>
     <div style="margin-top:6px">
-      <form class="inline" method="POST" action="/documents/<%= doc.id %>/confirm"><button class="btn small" type="submit">Confirm</button></form>
+      <form class="inline" method="POST" action="/documents/<%= doc.id %>/confirm"><label class="notice">Expires <input type="date" name="expires_on" value="<%= doc.expires_on ? fmtDate(doc.expires_on) : '' %>"></label> <button class="btn small" type="submit">Confirm</button></form>
       <form class="inline" method="POST" action="/documents/<%= doc.id %>/delete" onsubmit="return confirm('Delete this document?')"><button class="btn small danger" type="submit">Delete</button></form>
     </div>
   </div>
@@ -225,7 +225,7 @@
       <td><%= categories[doc.category] || doc.category %></td>
       <td><a href="/documents/<%= doc.id %>/download"><%= doc.original_name %></a></td>
       <td><%= fmtDate(doc.uploaded_at) %></td>
-      <td><% if (doc.expires_on) { %><%= fmtDate(doc.expires_on) %><% var xi = expiryInfo(doc.expires_on); if (xi) { %> <span class="badge <%= xi.cls %>"><%= xi.label %></span><% } %><% } else { %>—<% } %></td>
+      <td><% if (doc.expires_on) { %><%= fmtDate(doc.expires_on) %><% var xi = expiryInfo(doc.expires_on); if (xi) { %> <span class="badge <%= xi.cls %>"><%= xi.label %></span><% } %><% } else { %>—<% } %><% if (isAdmin) { %><form method="POST" action="/documents/<%= doc.id %>/expiry" style="margin-top:4px"><input type="date" name="expires_on" value="<%= doc.expires_on ? fmtDate(doc.expires_on) : '' %>" style="width:135px"> <button class="btn small" type="submit">Save</button></form><% } %></td>
       <td><% if (doc.status === 'pending') { %><span class="badge warn">Pending</span><% } else { %>On file<% } %><% if (doc.is_duplicate) { %> <span class="badge">Duplicate</span><% } %><% if (doc.signed_by) { %> <span class="badge ok">Signed</span><% } %><% if (doc.upload_reason) { %><br><span class="badge warn">Reason</span> <span class="notice"><%= doc.upload_reason %></span><% } %></td>
       <td>
         <% if (canSign(doc.category) && (doc.mime_type || '').indexOf('pdf') !== -1 && !doc.signed_by && (doc.original_name || '').indexOf('(signed') === -1) { %><a class="btn small" href="/documents/<%= doc.id %>/sign">Sign</a><% } %>
