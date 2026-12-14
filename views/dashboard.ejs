@@ -52,6 +52,12 @@
     .ev-ok { color: var(--ds-ok, #1c7c4d); font-weight: 700; }
     .ev-x { color: var(--ds-bad, #c22f2f); font-weight: 700; }
     .ev-na { color: var(--ds-ink3, #8a97a3); }
+    /* [settlement-close design, 2026-12-14] The container number IS
+       the View control on the home boards: accent-colored, bold,
+       underlined on hover — it opens the same right detail pane
+       (data-view-open) the old View buttons did. */
+    .ctn-link { background: none; border: none; padding: 0; font: inherit; font-weight: 700; color: var(--ds-accent, #e06a12); cursor: pointer; text-align: left; }
+    .ctn-link:hover { text-decoration: underline; }
     td.length-late { background: var(--ds-bad-soft, #fbe9e9); color: var(--ds-bad, #c22f2f); font-weight: 700; }
     .chk-box { border: 1px solid var(--ds-line, #dde3e9); border-radius: var(--ds-radius-sm, 9px); margin-bottom: 10px; overflow: hidden; }
     .chk-box:last-child { margin-bottom: 0; }
@@ -99,26 +105,24 @@
         <h2>Driver Schedule</h2>
         <% if (!schedRows.length) { %><p class="notice">No active drivers.</p><% } else { %>
         <div class="table-wrap"><table>
-          <tr><th>Date</th><th>Driver</th><th>ctn#</th><th>Pickup</th><th>Delivery</th><th>Load-Out</th><th>Pod</th><th>Empty-In</th><th></th></tr>
+          <tr><th>Date</th><th>Driver</th><th>ctn#</th><th>Pickup</th><th>Delivery</th><th>Load-Out</th><th>Pod</th><th>Empty-In</th></tr>
           <% schedRows.forEach(function (x) { var l = x.load; %>
           <% if (x.placeholder) { %>
           <tr>
             <td style="white-space:nowrap"><%= x.date_label || '' %></td>
             <td><%= (x.driver_name || '').split(' ')[0] %></td>
             <td colspan="6" class="notice">No schedule today</td>
-            <td></td>
           </tr>
           <% } else { %>
           <tr>
             <td style="white-space:nowrap"><%= shortDate(l.load_date) %></td>
             <td><%= (x.driver_name || '').split(' ')[0] %></td>
-            <td><b><%= l.container_no || '—' %></b></td>
+            <td><button type="button" class="ctn-link" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>"><%= l.container_no || '—' %></button></td>
             <td><%= l.pickup || '' %></td>
             <td><%= x.city || x.company || '' %></td>
             <td style="text-align:center"><%- evCell(x.checks.load_out) %></td>
             <td style="text-align:center"><%- evCell(x.checks.pod) %></td>
             <td style="text-align:center"><%- evCell(x.checks.empty_in) %></td>
-            <td><button type="button" class="btn small secondary" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>">View</button></td>
           </tr>
           <% } %>
           <% }) %>
@@ -136,15 +140,14 @@
         <h2>Pending Loads</h2>
         <% if (!pendingDelivery.length) { %><p class="notice">No loads on the way to delivery.</p><% } else { %>
         <div class="table-wrap"><table>
-          <tr><th>Date</th><th>Driver</th><th>Container</th><th>Pickup → Delivery</th><th>Amount (전반)</th><th></th></tr>
+          <tr><th>Date</th><th>Driver</th><th>Container</th><th>Pickup → Delivery</th><th>Amount (전반)</th></tr>
           <% pendingDelivery.forEach(function (x) { var l = x.load; %>
           <tr>
             <td><%= fmtDate(l.load_date) %></td>
             <td><%= x.driver_name %></td>
-            <td><%= l.container_no || '' %></td>
+            <td><button type="button" class="ctn-link" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>"><%= l.container_no || '—' %></button></td>
             <td title="<%= l.delivery || '' %>"><%= l.pickup || '' %> → <% var dp = deliveryParts(l); %><%= dp.company ? dp.company + ', ' + dp.city : dp.city %></td>
             <td class="num"><%= money(x.leg1) %> <span class="notice">/ <%= money(x.total) %></span></td>
-            <td><button type="button" class="btn small secondary" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>">View</button></td>
           </tr>
           <% }) %>
         </table></div>
@@ -163,20 +166,49 @@
       <tr>
         <td style="white-space:nowrap"><%= shortDate(l.load_date) %></td>
         <td class="ev-driver"><%= (x.driver_name || '').split(' ')[0] %></td>
-        <td class="ctn-cell" title="<%= l.container_no || '' %>"><b><%= l.container_no || '—' %></b></td>
+        <td class="ctn-cell" title="<%= l.container_no || '' %>"><button type="button" class="ctn-link" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>"><%= l.container_no || '—' %></button></td>
         <td class="ev-place" title="<%= x.company || '' %>"><%= x.company || '—' %></td>
         <td class="ev-place" title="<%= x.city || '' %>"><%= x.city || '—' %></td>
         <td style="text-align:center"><%= x.checks.load_out === 'have' ? '✓' : '' %></td>
         <td style="text-align:center"><%= x.checks.pod === 'have' ? '✓' : '' %></td>
         <td style="text-align:center"><%= x.checks.empty_in === 'have' ? '✓' : '' %></td>
-        <td class="cfm-cell"><button type="button" class="btn small secondary" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>">View</button>
-          <button type="button" class="btn small cfm-edit" data-edit-open="<%= l.id %>" data-edit-container="<%= l.container_no || '' %>">EDIT</button><% if (l.status === 'pending') { %>
+        <td class="cfm-cell"><button type="button" class="btn small cfm-edit" data-edit-open="<%= l.id %>" data-edit-container="<%= l.container_no || '' %>">EDIT</button><% if (l.status === 'pending') { %>
           <form class="inline" method="POST" action="/loads/<%= l.id %>/confirm" style="display:inline"><button class="btn small cfm-confirm" type="submit">CONFIRM</button></form><% } %>
           <a class="btn small danger" href="/loads/<%= l.id %>/delete-form">DELETE</a></td>
       </tr>
       <% }) %>
       </tbody>
     </table></div>
+    <% } %>
+    <% // [settlement-close design, 2026-12-14] Settled (결재됨) rows
+       // with evidence still missing are history, not work: folded
+       // behind a 더보기 control (the waived-more pattern below),
+       // one click to review — never deleted. %>
+    <% if (typeof settledHistory !== 'undefined' && settledHistory.length) { %>
+    <p style="margin-top:8px"><button type="button" class="btn small secondary" id="settled-more-btn">더보기 — 이전 주 보기 (결재됨 <%= settledHistory.length %>건)</button></p>
+    <div id="settled-more-box" style="display:none">
+    <div class="table-wrap"><table class="ev-compact">
+      <colgroup><col style="width:12%"><col style="width:10%"><col style="width:14%"><col style="width:13%"><col style="width:11%"><col style="width:6%"><col style="width:5%"><col style="width:6%"><col style="width:23%"></colgroup>
+      <thead><tr><th>Date</th><th>Driver</th><th>CTN#/BOL</th><th>Delivery</th><th>City</th><th>Load-Out</th><th>POD</th><th>Empty-In</th><th>CFM</th></tr></thead>
+      <tbody>
+      <% settledHistory.forEach(function(x){ var l = x.load; %>
+      <tr>
+        <td style="white-space:nowrap"><%= shortDate(l.load_date) %></td>
+        <td class="ev-driver"><%= (x.driver_name || '').split(' ')[0] %></td>
+        <td class="ctn-cell" title="<%= l.container_no || '' %>"><button type="button" class="ctn-link" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>"><%= l.container_no || '—' %></button></td>
+        <td class="ev-place" title="<%= x.company || '' %>"><%= x.company || '—' %></td>
+        <td class="ev-place" title="<%= x.city || '' %>"><%= x.city || '—' %></td>
+        <td style="text-align:center"><%= x.checks.load_out === 'have' ? '✓' : '' %></td>
+        <td style="text-align:center"><%= x.checks.pod === 'have' ? '✓' : '' %></td>
+        <td style="text-align:center"><%= x.checks.empty_in === 'have' ? '✓' : '' %></td>
+        <td class="cfm-cell"><span class="badge">결재됨</span>
+          <button type="button" class="btn small cfm-edit" data-edit-open="<%= l.id %>" data-edit-container="<%= l.container_no || '' %>">EDIT</button></td>
+      </tr>
+      <% }) %>
+      </tbody>
+    </table></div>
+    </div>
+    <script>(function(){var btn=document.getElementById('settled-more-btn');var box=document.getElementById('settled-more-box');if(!btn||!box)return;btn.addEventListener('click',function(){var open=box.style.display!=='none';box.style.display=open?'none':'';btn.textContent=open?'더보기 — 이전 주 보기 (결재됨 <%= settledHistory.length %>건)':'접기 — 이전 주 숨기기';});})();</script>
     <% } %>
     <h3>증거 없이 완료 (Closed without evidence)</h3>
     <% if (typeof waivedLoads === 'undefined' || !waivedLoads.length) { %><p class="notice">None.</p><% } else { %>
@@ -200,15 +232,14 @@
       <tr>
         <td style="white-space:nowrap"><%= shortDate(l.load_date) %></td>
         <td class="ev-driver"><%= (x.driver_name || '').split(' ')[0] %></td>
-        <td class="ctn-cell" title="<%= l.container_no || '' %>"><b><%= l.container_no || '—' %></b></td>
+        <td class="ctn-cell" title="<%= l.container_no || '' %>"><button type="button" class="ctn-link" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>"><%= l.container_no || '—' %></button></td>
         <td class="ev-place" title="<%= x.company || '' %>"><%= x.company || '—' %></td>
         <td class="ev-place" title="<%= x.city || '' %>"><%= x.city || '—' %></td>
         <td style="text-align:center"><%= x.checks.load_out === 'have' ? '✓' : '' %></td>
         <td style="text-align:center"><%= x.checks.pod === 'have' ? '✓' : '' %></td>
         <td style="text-align:center"><%= x.checks.empty_in === 'have' ? '✓' : '' %></td>
         <td style="white-space:nowrap"><%= l.evidence_waived_on ? shortDate(l.evidence_waived_on) : '' %></td>
-        <td class="cfm-cell"><button type="button" class="btn small secondary" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>">View</button>
-          <button type="button" class="btn small cfm-edit" data-edit-open="<%= l.id %>" data-edit-container="<%= l.container_no || '' %>">EDIT</button><% if (l.status === 'pending') { %>
+        <td class="cfm-cell"><button type="button" class="btn small cfm-edit" data-edit-open="<%= l.id %>" data-edit-container="<%= l.container_no || '' %>">EDIT</button><% if (l.status === 'pending') { %>
           <form class="inline" method="POST" action="/loads/<%= l.id %>/confirm" style="display:inline"><button class="btn small cfm-confirm" type="submit">CONFIRM</button></form><% } %>
           <a class="btn small danger" href="/loads/<%= l.id %>/delete-form">DELETE</a></td>
       </tr>
@@ -225,16 +256,15 @@
         <h2>Pending Empty</h2>
         <% if (!pendingReturns.length) { %><p class="notice">No empty returns waiting.</p><% } else { %>
         <div class="table-wrap"><table>
-          <tr><th>Driver</th><th>Container</th><th>Delivery → Terminal</th><th>Delivered</th><th>Waiting</th><th>Amount (후반)</th><th></th></tr>
+          <tr><th>Driver</th><th>Container</th><th>Delivery → Terminal</th><th>Delivered</th><th>Waiting</th><th>Amount (후반)</th></tr>
           <% pendingReturns.forEach(function (x) { var l = x.load; %>
           <tr>
             <td><%= x.driver_name %></td>
-            <td><%= l.container_no || '' %></td>
+            <td><button type="button" class="ctn-link" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>"><%= l.container_no || '—' %></button></td>
             <td><%= x.city || x.company || '' %> → Terminal<% if (l.yard_drop) { %> (야드 대기)<% } %></td>
             <td><%= x.deliveredISO %></td>
             <td class="<%= x.waitDays > 3 ? 'length-late' : '' %>"><% if (x.waitDays <= 0) { %>오늘<% } else { %><%= x.waitDays %>일째<% } %><% if (x.waitDays >= 3) { %> <span class="badge flag">지연</span><% } %></td>
             <td class="num"><% if (x.leg2 === null) { %><span class="badge">전액 지급됨</span><% } else { %><%= money(x.leg2) %><% } %></td>
-            <td><button type="button" class="btn small secondary" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>">View</button></td>
           </tr>
           <% }) %>
         </table></div>
