@@ -1184,6 +1184,34 @@ async function clickAdvance(load, step, username) {
   return false;
 }
 
+// [settlement-close design, 2026-12-14] 증거 = 확정 (evidence =
+// confirmation) for the OWNER's filings: when an admin files a
+// ticket as a load's empty-in ticket — a fresh upload on
+// POST /loads/:id/evidence, or re-filing an existing photo on
+// POST /loads/evidence/:eid/stage — a delivered load's return is
+// stamped with the exact effect of the Empty-in click
+// (clickAdvance: progress 'returned', returned_on CURRENT_DATE,
+// returned_at now(), delivered_on COALESCE, the change-log row,
+// and the transaction sync). Before this, the ticket sat in the
+// dashboard pane as evidence while the load stayed on Pending
+// Empty / the Driver Schedule until someone separately found the
+// click on the Loads page (Green's JXLU4736330, 2026-12-14).
+// DRIVER uploads are untouched: Stage 1 semantics (a driver's
+// photo is evidence only, never advances a load) still govern
+// every non-admin path. Fully guarded: a failure logs and returns
+// false — it never fails the request that filed the evidence.
+async function adminEmptyInConfirm(load, username) {
+  try {
+    if (!load || load.progress !== 'delivered') return false;
+    const moved = await clickAdvance(load, 'empty_in', username);
+    if (moved) await safeSyncLoad(load.id);
+    return moved;
+  } catch (e) {
+    console.error('admin empty-in confirm failed:', e.message);
+    return false;
+  }
+}
+
 // The POD photo gate (Story redesign Stage 1): delivery is the one
 // step a photo still moves — the signed POD is the confirmation
 // document, so its upload advances the load to delivered and stamps
@@ -1224,9 +1252,12 @@ router.post('/:id/evidence', requireLogin, uploadMem.single('photo'), async (req
       if (prev.rows.length) {
         // Attach only (Stage 1): the ticket proves the return, but
         // the step itself moves by the Empty-in CLICK on that load —
-        // a photo never advances a load by itself.
+        // a photo never advances a load by itself. [2026-12-14:
+        // for an ADMIN filing, 증거 = 확정 — the return is stamped
+        // too, via adminEmptyInConfirm; drivers keep Stage 1.]
         const saved = await saveEvidence(prev.rows[0].id, 'empty_in', req.file, req.session.user.username);
         await checkTicketContainer(prev.rows[0], saved.extracted, req.session.user.username);
+        if (isAdmin(req)) await adminEmptyInConfirm(prev.rows[0], req.session.user.username);
         await safeSyncLoad(prev.rows[0].id);
         filed = true;
       }
@@ -1242,6 +1273,14 @@ router.post('/:id/evidence', requireLogin, uploadMem.single('photo'), async (req
     const saved = await saveEvidence(existing.rows[0].id, stage, req.file, req.session.user.username);
     await checkTicketContainer(existing.rows[0], saved.extracted, req.session.user.username);
     if (stage === 'pod') await advanceFromPod(existing.rows[0]);
+    // [settlement-close design, 2026-12-14] 증거 = 확정: an ADMIN
+    // filing the empty-in ticket on a delivered load also stamps
+    // the return — the same effect as the Empty-in click — so the
+    // load leaves Pending Empty / the Driver Schedule at once.
+    // Driver uploads keep Stage 1 evidence-only semantics.
+    if (stage === 'empty_in' && isAdmin(req)) {
+      await adminEmptyInConfirm(existing.rows[0], req.session.user.username);
+    }
     await safeSyncLoad(existing.rows[0].id);
   }
   res.redirect(req.get('Referrer') || '/loads');
@@ -1324,6 +1363,24 @@ router.post('/evidence/:eid/stage', requireLogin, requireAdmin, async (req, res)
     const stage = EVIDENCE_STAGES.includes(req.body.stage) ? req.body.stage : null;
     if (!stage) return res.redirect(req.get('Referrer') || '/loads');
     await query('UPDATE load_evidence SET stage = $1 WHERE id = $2', [stage, req.params.eid]);
+    if (stage === 'empty_in') {
+      // [settlement-close design, 2026-12-14] 증거 = 확정: re-filing
+      // an existing photo AS the empty-in ticket is the owner's
+      // word that the empty is back, so a delivered load's return
+      // is stamped exactly like the Empty-in click (this route is
+      // admin-only). Guarded separately: the stage change above
+      // has already succeeded, so a failure here only logs — it
+      // must never turn this request into a 500.
+      try {
+        const lr = await query(
+          'SELECT l.* FROM load_evidence e JOIN loads l ON l.id = e.load_id WHERE e.id = $1',
+          [req.params.eid]
+        );
+        if (lr.rows.length) await adminEmptyInConfirm(lr.rows[0], req.session.user.username);
+      } catch (e2) {
+        console.error('evidence stage empty-in confirm failed:', e2.message);
+      }
+    }
     res.redirect(req.get('Referrer') || '/loads');
   } catch (e) {
     console.error('evidence stage change failed:', e);
