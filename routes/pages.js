@@ -134,6 +134,27 @@ function checklistRow(load, driverName, counts) {
 // and the yard fee ride leg 1, the Return fee and Prepull ride leg 2,
 // so leg1 + leg2 always equals the whole load.
 const PAY_LEG_START = '2026-11-29';
+// [settlement-close design, 2026-12-14] 결재됨 (settled): a load is
+// settled when the settlement for its driver's week is CLOSED in
+// the settlements table — the same source weekClosed()
+// (routes/loads.js) already locks driver entries against, so the
+// boards and the entry lock can never disagree. The load's week
+// is the Sunday week of its delivery date (COALESCE(delivered_on,
+// load_date)): the pay clock's home week for the load. Derived at
+// query time — no new column — so weeks closed before this change
+// (the sealed 2026-11-22 and 2026-12-06 weeks) count too, and
+// POST /settlement/reopen un-settles symmetrically. Used ONLY to
+// shape the home boards below; settlement / invoice / transaction
+// money math never reads it. Postgres DOW is 0 on Sunday, matching
+// lib/helpers weekStart (Sun–Sat weeks). LEFT JOIN form: the
+// settlements UNIQUE (week_start, driver_id) guarantees at most
+// one matching row per load, so load rows never multiply —
+// "st.id IS NOT NULL" is the settled flag, "st.id IS NULL" the
+// exclusion predicate.
+const SETTLED_JOIN = `LEFT JOIN settlements st
+  ON st.driver_id = l.driver_id AND st.status = 'closed'
+ AND st.week_start = (COALESCE(l.delivered_on, l.load_date)::date
+   - EXTRACT(DOW FROM COALESCE(l.delivered_on, l.load_date)::date)::int)`;
 const r2 = (n) => Math.round(n * 100) / 100;
 function legAmounts(l) {
   const half = (v) => r2(num(v) / 2);
@@ -273,10 +294,22 @@ router.get('/', requireLogin, async (req, res) => {
     console.error('dashboard: week stats unavailable -', e.message);
   }
   // [home restructure - END]
+  // [settlement-close design, 2026-12-14] Waived loads leave this
+  // query entirely — the known bug: a load closed with "증거 없이
+  // 완료" stayed on Pending Empty / the Driver Schedule because
+  // nothing filtered evidence_waived here (Darrell's MSDU8811468,
+  // Green's JXLU4736330). Waived loads live in the Closed-without-
+  // evidence box below, nowhere else. is_settled rides along for
+  // the split under this query: settled loads leave Pending Loads,
+  // but a delivered load whose empty is still out stays in Pending
+  // Empty even after its week is settled — money closed is not
+  // container returned.
   const pending = await query(
-    `SELECT l.*, d.name AS driver_name FROM loads l JOIN drivers d ON d.id = l.driver_id
-     WHERE l.status = 'pending'
-        OR (l.status = 'confirmed' AND l.progress = 'delivered' AND l.returned_on IS NULL)
+    `SELECT l.*, d.name AS driver_name, st.id IS NOT NULL AS is_settled FROM loads l JOIN drivers d ON d.id = l.driver_id
+     ${SETTLED_JOIN}
+     WHERE (l.status = 'pending'
+        OR (l.status = 'confirmed' AND l.progress = 'delivered' AND l.returned_on IS NULL))
+       AND NOT COALESCE(l.evidence_waived, FALSE)
      ORDER BY l.load_date DESC LIMIT 20`
   );
   // Pending loads by stage (Eric, 2026-11-30): not one list of loads,
@@ -309,7 +342,11 @@ router.get('/', requireLogin, async (req, res) => {
         deliveredISO, waitDays,
         leg2: deliveredISO < PAY_LEG_START ? null : legs.leg2,
       });
-    } else {
+    } else if (!l.is_settled) {
+      // [settlement-close design, 2026-12-14] Settled loads leave
+      // Pending Loads (결재됨 = 보드에서 사라짐). Delivered loads
+      // above stay in Pending Empty regardless of settlement —
+      // see the note on the pending query.
       pendingDelivery.push({ load: l, driver_name: l.driver_name, leg1: legs.leg1, total: legs.total });
     }
   }
@@ -365,15 +402,22 @@ router.get('/', requireLogin, async (req, res) => {
      ORDER BY d.name`
   );
   const recentAll = await query(
-    `SELECT l.*, d.name AS driver_name FROM loads l JOIN drivers d ON d.id = l.driver_id
+    `SELECT l.*, d.name AS driver_name, st.id IS NOT NULL AS is_settled FROM loads l JOIN drivers d ON d.id = l.driver_id
+     ${SETTLED_JOIN}
      WHERE l.load_date >= CURRENT_DATE - 21 AND l.progress IN ('picked', 'delivered', 'returned')
      ORDER BY l.load_date DESC LIMIT 60`
   );
   const allCounts = await evidenceCounts(recentAll.rows.map(l => l.id));
-  const missingEvidence = recentAll.rows
+  const missingEvidenceAll = recentAll.rows
     .map(l => ({ ...checklistRow(l, l.driver_name, allCounts), missing: missingFor(l, allCounts) }))
-    .filter(x => x.missing.length)
-    .slice(0, 20);
+    .filter(x => x.missing.length);
+  // [settlement-close design, 2026-12-14] Settled loads leave the
+  // active missing-evidence list. Their rows are history: the view
+  // renders them collapsed behind the "더보기 — 이전 주 보기"
+  // control in the Pending PODs block (the waived-more pattern) —
+  // folded away, never deleted, one click to review.
+  const missingEvidence = missingEvidenceAll.filter(x => !x.load.is_settled).slice(0, 20);
+  const settledHistory = missingEvidenceAll.filter(x => x.load.is_settled).slice(0, 20);
   // [driver-schedule-today - BEGIN] (Dec 7, 2026): the Driver
   // Schedule is TODAY's work board — one row per active driver —
   // not the last-3-weeks load list it started as. A driver's tasks
@@ -400,13 +444,22 @@ router.get('/', requireLogin, async (req, res) => {
   // (the same active-drivers query as the Drivers roster below);
   // a driver's tasks are ordered by load_date.
   const schedRoster = (await query("SELECT * FROM drivers WHERE active = TRUE ORDER BY name")).rows;
+  // [settlement-close design, 2026-12-14] Two exclusions wrap the
+  // three task branches below: waived loads (they live in the
+  // Closed-without-evidence box; the unfiltered query kept them on
+  // the board — Darrell's closed rows) and settled loads (결재됨:
+  // once the load's week is closed, its return task is watched on
+  // Pending Empty, the physical checklist — not here).
   const schedLoads = (await query(
     `SELECT l.*, d.name AS driver_name FROM loads l JOIN drivers d ON d.id = l.driver_id
-     WHERE l.load_date = $1
+     ${SETTLED_JOIN}
+     WHERE (l.load_date = $1
         OR (l.load_date < $1 AND l.progress IN ('scheduled', 'picked')
             AND COALESCE(l.job_type, 'standard') <> 'in_out_empty')
         OR (l.progress = 'delivered' AND l.returned_on IS NULL
-            AND COALESCE(l.delivered_on, l.load_date)::date < $1::date)
+            AND COALESCE(l.delivered_on, l.load_date)::date < $1::date))
+       AND NOT COALESCE(l.evidence_waived, FALSE)
+       AND st.id IS NULL
      ORDER BY l.load_date, l.id`,
     [today]
   )).rows;
@@ -492,7 +545,7 @@ router.get('/', requireLogin, async (req, res) => {
     pending: pending.rows, drivers: drivers.rows,
     idleDrivers: idleDrivers.rows, expiringDocs: expiringDocs.rows, mpgFlags: mpgFlags.rows,
     maintDue,
-    missingEvidence, waivedLoads, stageLabels: STAGE_LABELS, siteMessages, vehicleMap,
+    missingEvidence, settledHistory, waivedLoads, stageLabels: STAGE_LABELS, siteMessages, vehicleMap,
     scheduleRows, scheduleDrivers, weekStats, lastWeekStats,
     lastSummary: lastSummary.rows[0], lastFuelCost: parseFloat(lastFuel.rows[0].fuel_cost),
     lastReceiptsTotal: parseFloat(lastReceipts.rows[0].total), lastReceiptsCount: parseInt(lastReceipts.rows[0].n, 10),
