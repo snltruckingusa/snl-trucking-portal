@@ -33,6 +33,9 @@ app.locals.PROGRESS_LABELS = PROGRESS_LABELS;
 app.locals.expiringWithin = expiringWithin;
 app.locals.expiryInfo = expiryInfo;
 app.locals.laneFor = matchLane;
+// Typed-weight overweight flag for the views (Eric, 2026-12-24):
+// the overweight judgment reads the human-typed cargo weight only.
+app.locals.judgeOverweight = require('./lib/eir').judgeOverweight;
 
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(express.json({ limit: '10mb' }));

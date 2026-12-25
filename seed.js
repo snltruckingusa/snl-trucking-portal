@@ -11,7 +11,10 @@ const SEED_DRIVERS = [
   { name: 'Darrell Hines', truck_number: '201', pay_split: 50 },
   { name: 'Brinceson Sanders', truck_number: '200', pay_split: 50 },
   { name: 'Austin Harrell', truck_number: '100', pay_split: 50 },
-  { name: 'Dong Sung Lee', truck_number: '100', pay_split: 50 },
+  // The owner: flat 50/50 forever (Dec 14 ruling) — ladder_exempt so
+  // the tenure ladder never applies to him. schema.sql enforces the
+  // same end state on existing databases at boot.
+  { name: 'Dong Sung Lee', truck_number: '100', pay_split: 50, ladder_exempt: true },
 ];
 
 async function ensureSchema() {
@@ -28,8 +31,8 @@ async function seed() {
     const existing = await query('SELECT id FROM drivers WHERE name = $1', [d.name]);
     if (existing.rows.length === 0) {
       await query(
-        'INSERT INTO drivers (name, truck_number, pay_split) VALUES ($1, $2, $3)',
-        [d.name, d.truck_number, d.pay_split]
+        'INSERT INTO drivers (name, truck_number, pay_split, ladder_exempt) VALUES ($1, $2, $3, $4)',
+        [d.name, d.truck_number, d.pay_split, !!d.ladder_exempt]
       );
       console.log(`[seed] driver added: ${d.name} (#${d.truck_number})`);
     }

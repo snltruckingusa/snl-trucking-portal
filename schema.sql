@@ -990,3 +990,24 @@ ALTER TABLE invoice_lines ADD COLUMN IF NOT EXISTS leg2_exclude_memo TEXT;
 ALTER TABLE loads ADD COLUMN IF NOT EXISTS cargo_weight NUMERIC(10,2);
 ALTER TABLE loads ADD COLUMN IF NOT EXISTS picked_at TIMESTAMPTZ;
 ALTER TABLE loads ADD COLUMN IF NOT EXISTS returned_at TIMESTAMPTZ;
+
+
+-- Simplification build (Eric, 2026-12-24): POD-only evidence, one
+-- confirm concept, period settlements.
+-- 1. The owner's confirm is the single confirm act. It records WHO
+--    confirmed and WHEN on the load itself (confirmed_by /
+--    confirmed_at). The 검증 미완 marker (confirmed_without_tickets)
+--    is retired: the column stays for old rows but nothing sets it
+--    anymore and nothing displays it — a load is simply open
+--    (pending) or closed (confirmed).
+-- 2. Eric's own split is a flat 50/50 (Dec 14 ruling): the tenure
+--    ladder was wrongly applied to the owner because his driver row
+--    carries a hire date and no exemption. Enforce the end state
+--    here, the same boot-time backfill pattern as the line-262
+--    UPDATE: ladder_exempt on, pay_split 50.
+-- Append to the END of schema.sql, after the Stage 1 ALTERs above.
+ALTER TABLE loads ADD COLUMN IF NOT EXISTS confirmed_by TEXT;
+ALTER TABLE loads ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
+UPDATE drivers SET ladder_exempt = TRUE, pay_split = 50
+ WHERE name = 'Dong Sung Lee'
+   AND (COALESCE(ladder_exempt, FALSE) IS DISTINCT FROM TRUE OR pay_split IS DISTINCT FROM 50);
