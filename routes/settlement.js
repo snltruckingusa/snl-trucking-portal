@@ -35,6 +35,9 @@ const router = express.Router();
 // driver pay splits into two legs, exactly like the PierLink claim —
 // leg 1 counts in the delivery week, leg 2 in the empty-return
 // week, so returning the empty is what releases the second half.
+// Leg 2 is paid to whoever ACTUALLY returned the empty (Dec 14
+// ruling; resolveReturner below) — not automatically to the load's
+// driver.
 // Loads delivered before the start date keep the old rule (counted
 // in full in their delivery week), so a load already settled whole
 // is never paid twice when its return lands after the switch.
@@ -79,6 +82,50 @@ function loadDisp(l) {
   return (l.container_no ? l.container_no + ' · ' : '') + shortCity(l.delivery);
 }
 
+// Who actually returned a load's empty, when it was not the load's
+// own driver (Dec 14 ruling: the return-day half belongs to whoever
+// returns the empty). Mirrors the transaction sync's resolution
+// (lib/transactions-sync pieceDriver / evidenceActor): an approved
+// prepulls row for the container is the explicit record and wins;
+// otherwise the driver who filed the empty-in evidence; otherwise
+// the load's own driver. Any failure falls back to the load's
+// driver — settlement must never go down over attribution.
+async function resolveReturner(load) {
+  try {
+    if (load.container_no) {
+      const r = await query(
+        `SELECT driver_id FROM prepulls
+          WHERE UPPER(container_no) = $1 AND kind = 'empty_return' AND status = 'approved' AND driver_id <> $2
+          ORDER BY work_date DESC, id DESC LIMIT 1`,
+        [String(load.container_no).toUpperCase(), load.driver_id]
+      );
+      if (r.rows.length) return r.rows[0].driver_id;
+    }
+    const stage = (load.job_type || 'standard') === 'in_out_empty' ? 'empty_out' : 'empty_in';
+    const r = await query(
+      `SELECT u.driver_id FROM load_evidence e JOIN users u ON u.username = e.uploaded_by
+        WHERE e.load_id = $1 AND e.stage = $2 AND u.driver_id IS NOT NULL
+        ORDER BY e.created_at, e.id LIMIT 1`,
+      [load.id, stage]
+    );
+    if (r.rows.length) return r.rows[0].driver_id;
+    // The return is normally a CLICK, which writes no evidence row
+    // — its record is the load_changes entry ("returned — empty-in
+    // confirmed by click", changed_by = the clicker's username).
+    const c = await query(
+      `SELECT u.driver_id FROM load_changes ch JOIN users u ON u.username = ch.changed_by
+        WHERE ch.load_id = $1 AND ch.field = 'progress'
+          AND ch.new_value LIKE 'returned %confirmed by click%' AND u.driver_id IS NOT NULL
+        ORDER BY ch.created_at, ch.id LIMIT 1`,
+      [load.id]
+    );
+    if (c.rows.length) return c.rows[0].driver_id;
+  } catch (e) {
+    console.error('resolveReturner failed (load ' + load.id + '), using load driver:', e.message);
+  }
+  return load.driver_id;
+}
+
 async function computeWeek(weekStartISO, driverFilter) {
   const ws = new Date(weekStartISO + 'T00:00:00');
   const we = weekEnd(ws);
@@ -89,6 +136,14 @@ async function computeWeek(weekStartISO, driverFilter) {
     ? await query('SELECT * FROM drivers WHERE id = $1', [driverFilter])
     : await query("SELECT * FROM drivers WHERE active = TRUE ORDER BY name");
   const drivers = driversRes.rows;
+
+  // Returner attribution is resolved once per load per computeWeek
+  // call (a load can be a candidate in two drivers' passes).
+  const returnerCache = new Map();
+  const returnerOf = async (l) => {
+    if (!returnerCache.has(l.id)) returnerCache.set(l.id, await resolveReturner(l));
+    return returnerCache.get(l.id);
+  };
 
   const rows = [];
   for (const d of drivers) {
@@ -124,12 +179,33 @@ async function computeWeek(weekStartISO, driverFilter) {
           entries.push({ ...base, ...legs.leg1, leg: 1, entry_date: delISO, load_date: delISO });
           miles += num(l.miles); workedDates.add(delISO);
         }
-        if (retISO && inWeek(retISO)) {
+        // Leg 2 belongs to whoever actually returned the empty
+        // (Dec 14 ruling) — it lands on THIS driver's statement
+        // only when he is the returner; when someone else returned
+        // it, the entry is built in that driver's pass below.
+        if (retISO && inWeek(retISO) && (await returnerOf(l)) === d.id) {
           entries.push({ ...base, ...legs.leg2, leg: 2, entry_date: retISO, load_date: retISO });
           workedDates.add(retISO);
         }
       }
     }
+    // Closing halves this driver earned by returning ANOTHER
+    // driver's empty in this week (the mirror of the rule above).
+    const crossRows = (await query(
+      `SELECT * FROM loads WHERE driver_id <> $1 AND progress IN ('delivered', 'returned')
+         AND returned_on >= $2 AND returned_on <= $3
+         AND COALESCE(delivered_on, load_date) >= $4
+       ORDER BY returned_on, id`,
+      [d.id, wsISO, weISO, PAY_LEG_START]
+    )).rows;
+    for (const l of crossRows) {
+      if ((await returnerOf(l)) !== d.id) continue;
+      const retISO = toISODate(new Date(l.returned_on));
+      const legs = splitLoadLegs(l);
+      entries.push({ ...l, disp: loadDisp(l), ...legs.leg2, leg: 2, entry_date: retISO, load_date: retISO });
+      workedDates.add(retISO);
+    }
+    entries.sort((a, b) => (a.entry_date < b.entry_date ? -1 : a.entry_date > b.entry_date ? 1 : a.id - b.id));
     const loadRows = { rows: entries };
     const fuel = await query(
       `SELECT COALESCE(SUM(cost),0) AS fuel_cost, COALESCE(SUM(gallons),0) AS gallons
@@ -545,6 +621,66 @@ router.get('/monthly', requireLogin, async (req, res) => {
     driver: drv.rows[0], monthLabel: first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
     weeks, totals, generatedOn: toISODate(new Date()),
   });
+});
+
+// Period settlements (Eric, 2026-12-24): monthly / quarterly /
+// yearly totals rolled up from CLOSED week snapshots — the rows the
+// Friday close-out writes into the settlements table. Open weeks
+// never appear here: a period total is only ever the sum of 결재됨
+// (closed) weeks, so the numbers can be trusted the way the weekly
+// close is trusted. A week belongs to the period its Sunday
+// (week_start) falls in. Admin only — the owner's review surface.
+// Guarded like every new-table read: a failure renders no page
+// rather than taking settlement down.
+router.get('/periods', requireLogin, requireAdmin, async (req, res) => {
+  try {
+    const grain = ['month', 'quarter', 'year'].includes(req.query.grain) ? req.query.grain : 'month';
+    const rows = (await query(
+      `SELECT week_start, driver_id, revenue, fuel_cost, insurance, net, driver_pay, company_net
+         FROM settlements WHERE status = 'closed' ORDER BY week_start`
+    )).rows;
+    const drivers = (await query('SELECT id, name FROM drivers ORDER BY name')).rows;
+    const nameOf = {};
+    drivers.forEach(dv => { nameOf[dv.id] = dv.name; });
+    const periodOf = (wsISO) => {
+      const y = parseInt(wsISO.slice(0, 4), 10);
+      const m = parseInt(wsISO.slice(5, 7), 10);
+      if (grain === 'year') return { key: String(y), label: String(y) };
+      if (grain === 'quarter') return { key: `${y}-Q${Math.floor((m - 1) / 3) + 1}`, label: `${y} Q${Math.floor((m - 1) / 3) + 1}` };
+      return { key: wsISO.slice(0, 7), label: wsISO.slice(0, 7) };
+    };
+    const zero = () => ({ revenue: 0, fuelCost: 0, insurance: 0, net: 0, driverPay: 0, companyNet: 0 });
+    const periodsMap = new Map();
+    for (const r of rows) {
+      const wsISO = toISODate(new Date(r.week_start));
+      const p = periodOf(wsISO);
+      if (!periodsMap.has(p.key)) {
+        periodsMap.set(p.key, { key: p.key, label: p.label, weeks: new Set(), perDriver: new Map(), totals: zero() });
+      }
+      const agg = periodsMap.get(p.key);
+      agg.weeks.add(wsISO);
+      if (!agg.perDriver.has(r.driver_id)) agg.perDriver.set(r.driver_id, zero());
+      const t = agg.perDriver.get(r.driver_id);
+      for (const [src, dst] of [['revenue', 'revenue'], ['fuel_cost', 'fuelCost'], ['insurance', 'insurance'], ['net', 'net'], ['driver_pay', 'driverPay'], ['company_net', 'companyNet']]) {
+        const v = Math.round(parseFloat(r[src]) * 100) / 100;
+        t[dst] = Math.round((t[dst] + v) * 100) / 100;
+        agg.totals[dst] = Math.round((agg.totals[dst] + v) * 100) / 100;
+      }
+    }
+    const periods = [...periodsMap.values()]
+      .sort((a, b) => (a.key < b.key ? 1 : -1))
+      .map(p => ({
+        ...p,
+        weekCount: p.weeks.size,
+        driverRows: [...p.perDriver.entries()]
+          .map(([driverId, sums]) => ({ driverId, name: nameOf[driverId] || ('Driver ' + driverId), ...sums }))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      }));
+    res.render('settlement-periods', { grain, periods, isAdmin: true });
+  } catch (e) {
+    console.error('settlement periods failed:', e.message);
+    res.redirect('/settlement');
+  }
 });
 
 // Downtime / other pay entry (admin only). computeWeek picks entries

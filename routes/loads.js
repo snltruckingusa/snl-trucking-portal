@@ -493,15 +493,10 @@ function ticketProblems(l, ev) {
     if (loIt.extracted.overweight && Number(l.overweight) === 0) problems.push('overweight mismatch');
     if (loIt.extracted.is_reefer && Number(l.reefer) === 0) problems.push('reefer mismatch');
   }
-  // Owner close-out ("증거 없이 완료", 2026-11-30): missing tickets are
-  // not a problem for a load the owner has closed out without evidence.
-  if (!l.evidence_waived) {
-    const need = (l.job_type || 'standard') === 'in_out_empty' ? ['load_in', 'empty_out'] : ['load_out', 'empty_in'];
-    const missing = need.filter(s => !(ev && ev[s] > 0));
-    if (missing.length) {
-      problems.push('missing ' + missing.map(s => TICKET_STAGE_LABELS[s]).join(' + ') + (missing.length > 1 ? ' tickets' : ' ticket'));
-    }
-  }
+  // Simplification (Eric, 2026-12-24): terminal tickets are optional
+  // attachments — a missing ticket is never a problem. Only a
+  // disagreement between an attached ticket and the entry (above)
+  // is worth the owner's attention.
   return problems;
 }
 
@@ -554,12 +549,13 @@ function weekBriefing(rows, evidence, returnClaims, todayISO) {
     total += loadTotal(l);
     if (l.status === 'confirmed') confirmed += 1; else pending += 1;
     const reasons = [];
-    if (l.status === 'pending' && !l.dispatch_ok) reasons.push('Dispatch not approved');
-    if (l.status === 'pending' && !l.tickets_ok) {
+    // One confirm concept (2026-12-24): a pending load is simply
+    // open. The briefing names only a ticket/entry mismatch — the
+    // staged dispatch/tickets approval reasons are retired.
+    if (l.status === 'pending') {
       const probs = ticketProblems(l, evidence[l.id]);
-      reasons.push('Tickets not approved' + (probs.length ? ' — ' + probs.join('; ') : ''));
+      if (probs.length) reasons.push(probs.join('; '));
     }
-    if (l.status === 'pending' && l.dispatch_ok && l.tickets_ok) reasons.push('Approved — waiting to confirm');
     const note = returnNoteFor(l, claims, today);
     if (reasons.length || note) {
       stuck.push({
@@ -1034,7 +1030,13 @@ router.post('/:id/empty-in', requireLogin, async (req, res) => {
     const existing = await query('SELECT * FROM loads WHERE id = $1', [req.params.id]);
     if (!existing.rows.length) return res.redirect('/loads');
     const load = existing.rows[0];
-    if (scope && load.driver_id !== scope) return res.status(403).send('Forbidden.');
+    // Simplification (2026-12-24): unlike the other step actions,
+    // the return click is NOT restricted to the load's own driver.
+    // Eric's Dec 14 ruling pays the closing half to whoever actually
+    // returns the empty, so that driver must be able to press the
+    // button on the load he physically returned — the click records
+    // his username as the return evidence, and settlement attributes
+    // leg 2 to him. The settled-week lock below still applies.
     if (scope && await weekClosed(load.driver_id, fmtDate(load.load_date))) {
       return res.status(403).send('This week is already settled (closed). Ask the owner to record the return.');
     }
@@ -1479,49 +1481,43 @@ router.post('/:id/unwaive-evidence', requireLogin, requireAdmin, async (req, res
   res.redirect(req.get('Referrer') || '/loads');
 });
 
-// Admin direct confirm (Eric, 2026-12-04). The staged buttons above
-// stay the ticket-driven path; this is the owner's own way through.
-// The rules, in order:
+// Admin confirm (simplified — Eric, 2026-12-24). ONE confirm
+// concept for the whole portal: a load is open (pending) or closed
+// (confirmed), nothing in between.
 //   1. The POD is the one hard document. A job with a delivery step
 //      (standard / Load in + Load out) cannot be confirmed without
 //      the signed POD on file — no POD, no confirm, the driver goes
 //      back for it. (A Load in + Empty out job has no delivery and
-//      no POD step; its ticket pair is its whole paper trail.)
-//   2. The terminal (EIR) tickets are verification, not a gate. If
-//      the pair for the job type is incomplete, the owner confirms
-//      through the confirm-form page below with a short reason memo;
-//      the memo is stored on the load AND in load_changes, and the
-//      load is marked confirmed_without_tickets — the 검증 미완
-//      (verification incomplete) badge in the list.
-//   3. With complete evidence the Confirm button finishes in one
-//      click: the owner's confirm IS his review, so it completes
-//      both staged approvals at once (the edit form's rule).
-const CONFIRM_TICKET_LABELS = { load_in: 'load-in', load_out: 'load-out', empty_in: 'empty-in', empty_out: 'empty-out' };
-const POD_MISSING_NOTICE = 'Cannot confirm — the POD (signed delivery order) is missing for this load. The POD is required: the driver must get it and upload it before this load can be confirmed.';
+//      no POD step.)
+//   2. Terminal (EIR) tickets never gate anything: they are
+//      optional attachments. No memo path, no marker — the old
+//      검증 미완 (confirmed_without_tickets) concept is retired.
+//   3. The one exception: when the POD itself is missing, the owner
+//      can still close the load from the confirm-form page. The
+//      close records only WHO confirmed and WHEN (confirmed_by /
+//      confirmed_at on the load, plus the load_changes row) — no
+//      permanent "unverified" label stays on the record.
+// Confirming a load also confirms its transactions, so the owner's
+// one act is the confirm for every layer.
 async function confirmEvidence(load) {
   const jt = load.job_type || 'standard';
-  const need = jt === 'in_out_empty' ? ['load_in', 'empty_out'] : ['load_out', 'empty_in'];
   const cnt = await query(
-    'SELECT stage, COUNT(*) AS n FROM load_evidence WHERE load_id = $1 AND stage = ANY($2) GROUP BY stage',
-    [load.id, [...need, 'pod']]
+    "SELECT COUNT(*) AS n FROM load_evidence WHERE load_id = $1 AND stage = 'pod'",
+    [load.id]
   );
-  const have = {};
-  cnt.rows.forEach(r => { have[r.stage] = parseInt(r.n, 10); });
   // Prepull-only records (2026-12-06 print fix): a yard pull-out order
-  // (a standing order type) is finished when the container is on the
-  // yard — there is no delivery step and no POD exists for it by
-  // nature, so the POD gate must not apply. When a load's ONLY money
-  // is the prepull (every delivery component is $0), the owner
-  // confirms through the memo path instead; the missing empty-in
-  // keeps the confirmed_without_tickets (검증 미완) marker. Any load
-  // carrying delivery money still needs its POD — unchanged.
+  // is finished when the container is on the yard — there is no
+  // delivery step and no POD exists for it by nature, so the POD
+  // gate must not apply. When a load's ONLY money is the prepull
+  // (every delivery component is $0), it confirms like a
+  // no-delivery job. Any load carrying delivery money still needs
+  // its POD — unchanged.
   const deliveryMoney = num(load.rate) + num(load.return_fee) + num(load.reefer)
     + num(load.detention) + num(load.overweight) + num(load.fsc) + num(load.yard_fee);
   const prepullOnly = deliveryMoney === 0 && num(load.prepull) > 0;
   return {
     needsPod: jt !== 'in_out_empty' && !prepullOnly,
-    hasPod: !!have['pod'],
-    missing: need.filter(s => !have[s]),
+    hasPod: parseInt(cnt.rows[0].n, 10) > 0,
   };
 }
 
@@ -1533,51 +1529,54 @@ router.post('/:id/confirm', requireLogin, requireAdmin, async (req, res) => {
     return res.redirect('/loads?notice=' + encodeURIComponent('That load is already confirmed.'));
   }
   const ev = await confirmEvidence(load);
-  if (ev.needsPod && !ev.hasPod) {
-    return res.redirect('/loads?notice=' + encodeURIComponent(POD_MISSING_NOTICE));
+  // POD missing: only the confirm-form page's explicit exception
+  // post may close the load; a bare list-button post is sent there.
+  if (ev.needsPod && !ev.hasPod && req.body.exception !== '1') {
+    return res.redirect(`/loads/${load.id}/confirm-form`);
   }
-  const finish = async (withoutTickets, memo) => {
-    try {
-      await query(
-        `UPDATE loads SET status = 'confirmed', dispatch_ok = TRUE, tickets_ok = TRUE,
-                confirmed_without_tickets = $2, confirm_memo = $3
-          WHERE id = $1`,
-        [load.id, withoutTickets, memo || null]
-      );
-    } catch (e) {
-      // The marker columns land with this build's schema append,
-      // which deploys first; if they are somehow absent, confirm the
-      // load anyway rather than crash the process (Nov 23 lesson).
-      console.error('confirm marker write failed, confirming without markers:', e.message);
-      await query(
-        "UPDATE loads SET status = 'confirmed', dispatch_ok = TRUE, tickets_ok = TRUE WHERE id = $1",
-        [load.id]
-      );
-    }
+  const by = req.session.user.username;
+  try {
     await query(
-      'INSERT INTO load_changes (load_id, changed_by, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)',
-      [load.id, req.session.user.username, 'status', 'pending', 'confirmed']
+      `UPDATE loads SET status = 'confirmed', dispatch_ok = TRUE, tickets_ok = TRUE,
+              confirmed_without_tickets = FALSE, confirm_memo = NULL,
+              confirmed_by = $2, confirmed_at = NOW()
+        WHERE id = $1`,
+      [load.id, by]
     );
-    if (memo) {
-      await query(
-        'INSERT INTO load_changes (load_id, changed_by, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)',
-        [load.id, req.session.user.username, 'confirm_memo', null, memo]
-      );
-    }
-    res.redirect('/loads');
-  };
-  // Complete evidence: one click finishes it.
-  if (!ev.missing.length) return finish(false, null);
-  // Terminal tickets incomplete: the memo comes from the
-  // confirm-form page; a bare list-button post is sent there.
-  const memo = (req.body.confirm_memo || '').trim();
-  if (!memo) return res.redirect(`/loads/${load.id}/confirm-form`);
-  return finish(true, memo);
+  } catch (e) {
+    // The who/when columns land with this build's schema append,
+    // which deploys first; if they are somehow absent, confirm the
+    // load anyway rather than crash the process (Nov 23 lesson).
+    console.error('confirm who/when write failed, confirming without it:', e.message);
+    await query(
+      "UPDATE loads SET status = 'confirmed', dispatch_ok = TRUE, tickets_ok = TRUE WHERE id = $1",
+      [load.id]
+    );
+  }
+  await query(
+    'INSERT INTO load_changes (load_id, changed_by, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)',
+    [load.id, by, 'status', 'pending', 'confirmed']
+  );
+  // The owner's confirm is the confirm for every layer: the load's
+  // transactions confirm with it (memo-closed rows keep their own
+  // state — sync never touches them, and neither does this).
+  try {
+    await query(
+      `UPDATE transactions SET confirm_state = 'confirmed', confirmed_by = $2,
+              confirmed_at = NOW(), updated_at = NOW()
+        WHERE load_id = $1 AND source = 'load' AND confirm_state = 'unconfirmed'`,
+      [load.id, 'owner:' + by]
+    );
+  } catch (e) {
+    console.error('confirm: transaction confirm failed (load still confirmed):', e.message);
+  }
+  res.redirect('/loads');
 });
 
-// Direct-confirm page (no JS dialog, the delete-form pattern): shown
-// when the terminal tickets are incomplete — the owner writes WHY he
-// is confirming anyway, and the memo stays on the record.
+// Exception-confirm page (no JS dialog, the delete-form pattern):
+// shown only when the POD itself is missing. The owner closes the
+// load anyway; the record keeps who closed it and when — nothing
+// else, no label.
 router.get('/:id/confirm-form', requireLogin, requireAdmin, async (req, res) => {
   const r = await query(
     `SELECT l.*, d.name AS driver_name FROM loads l JOIN drivers d ON d.id = l.driver_id WHERE l.id = $1`,
@@ -1589,16 +1588,11 @@ router.get('/:id/confirm-form', requireLogin, requireAdmin, async (req, res) => 
     return res.redirect('/loads?notice=' + encodeURIComponent('That load is already confirmed.'));
   }
   const ev = await confirmEvidence(load);
-  if (ev.needsPod && !ev.hasPod) {
-    return res.redirect('/loads?notice=' + encodeURIComponent(POD_MISSING_NOTICE));
-  }
-  if (!ev.missing.length) {
-    return res.redirect('/loads?notice=' + encodeURIComponent('All tickets are on file for this load — the Confirm button finishes it in one click.'));
+  if (!ev.needsPod || ev.hasPod) {
+    return res.redirect('/loads?notice=' + encodeURIComponent('The POD is on file for this load — the Confirm button finishes it in one click.'));
   }
   res.render('load-confirm', {
     load,
-    missingLabels: ev.missing.map(s => CONFIRM_TICKET_LABELS[s]),
-    needsPod: ev.needsPod,
     isAdmin: isAdmin(req),
   });
 });

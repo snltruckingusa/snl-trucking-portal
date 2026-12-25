@@ -50,12 +50,16 @@ router.post('/messages/:id/read', requireLogin, async (req, res) => {
 
 // Evidence expectations per progress step — the self-check that lets a
 // driver see his own record is complete (Eric, 2026-11-14).
+// Simplification (Eric, 2026-12-24): the POD is the ONLY evidence the
+// system expects. Load-out and empty-in are one-click steps — the
+// click (progress itself) is their record, and their tickets are
+// optional attachments that are never "missing".
 const STAGE_LABELS = { load_out: 'Load-out ticket', pod: 'POD', empty_in: 'Empty-in ticket' };
 const EXPECTED_BY_PROGRESS = {
   scheduled: [],
-  picked: ['load_out'],
-  delivered: ['load_out', 'pod'],
-  returned: ['load_out', 'pod', 'empty_in'],
+  picked: [],
+  delivered: ['pod'],
+  returned: ['pod'],
 };
 
 async function evidenceCounts(loadIds) {
@@ -83,9 +87,11 @@ function missingStages(load, counts) {
 }
 
 function missingFor(load, counts) {
-  // Owner close-out ("증거 없이 완료", 2026-11-30): a load whose paper
-  // evidence is lost for good is never flagged as missing evidence.
-  if (load.evidence_waived) return [];
+  // Simplification (2026-12-24): the only evidence that can be
+  // missing is the POD (see EXPECTED_BY_PROGRESS). The old
+  // evidence_waived exemption is retired with the concept — a load
+  // is open or closed, and an open load missing its POD shows here
+  // like any other.
   return missingStages(load, counts);
 }
 
@@ -294,12 +300,11 @@ router.get('/', requireLogin, async (req, res) => {
     console.error('dashboard: week stats unavailable -', e.message);
   }
   // [home restructure - END]
-  // [settlement-close design, 2026-12-14] Waived loads leave this
-  // query entirely — the known bug: a load closed with "증거 없이
-  // 완료" stayed on Pending Empty / the Driver Schedule because
-  // nothing filtered evidence_waived here (Darrell's MSDU8811468,
-  // Green's JXLU4736330). Waived loads live in the Closed-without-
-  // evidence box below, nowhere else. is_settled rides along for
+  // [settlement-close design, 2026-12-14; simplified 2026-12-24]
+  // Loads once closed out with evidence_waived are no longer
+  // filtered out here — the Closed-without-evidence box is retired
+  // and they flow through the normal boards (open until confirmed,
+  // gone when settled), per Eric's two-state rule. is_settled rides along for
   // the split under this query: settled loads leave Pending Loads,
   // but a delivered load whose empty is still out stays in Pending
   // Empty even after its week is settled — money closed is not
@@ -309,7 +314,6 @@ router.get('/', requireLogin, async (req, res) => {
      ${SETTLED_JOIN}
      WHERE (l.status = 'pending'
         OR (l.status = 'confirmed' AND l.progress = 'delivered' AND l.returned_on IS NULL))
-       AND NOT COALESCE(l.evidence_waived, FALSE)
      ORDER BY l.load_date DESC LIMIT 20`
   );
   // Pending loads by stage (Eric, 2026-11-30): not one list of loads,
@@ -444,12 +448,12 @@ router.get('/', requireLogin, async (req, res) => {
   // (the same active-drivers query as the Drivers roster below);
   // a driver's tasks are ordered by load_date.
   const schedRoster = (await query("SELECT * FROM drivers WHERE active = TRUE ORDER BY name")).rows;
-  // [settlement-close design, 2026-12-14] Two exclusions wrap the
-  // three task branches below: waived loads (they live in the
-  // Closed-without-evidence box; the unfiltered query kept them on
-  // the board — Darrell's closed rows) and settled loads (결재됨:
-  // once the load's week is closed, its return task is watched on
-  // Pending Empty, the physical checklist — not here).
+  // [settlement-close design, 2026-12-14; simplified 2026-12-24]
+  // One exclusion wraps the three task branches below: settled
+  // loads (결재됨: once the load's week is closed, its return task
+  // is watched on Pending Empty, the physical checklist — not
+  // here). The old waived-loads exclusion retired with the
+  // Closed-without-evidence box.
   const schedLoads = (await query(
     `SELECT l.*, d.name AS driver_name FROM loads l JOIN drivers d ON d.id = l.driver_id
      ${SETTLED_JOIN}
@@ -458,7 +462,6 @@ router.get('/', requireLogin, async (req, res) => {
             AND COALESCE(l.job_type, 'standard') <> 'in_out_empty')
         OR (l.progress = 'delivered' AND l.returned_on IS NULL
             AND COALESCE(l.delivered_on, l.load_date)::date < $1::date))
-       AND NOT COALESCE(l.evidence_waived, FALSE)
        AND st.id IS NULL
      ORDER BY l.load_date, l.id`,
     [today]
@@ -486,17 +489,10 @@ router.get('/', requireLogin, async (req, res) => {
   });
   const scheduleDrivers = schedRoster.length;
   // [driver-schedule-today - END]
-  // Closed-without-evidence box (Eric, 2026-11-30): waived loads do not
-  // vanish — they stay managed here in the same checklist table,
-  // newest close-out first, each one reversible if its paper ever
-  // turns up.
-  const waivedRows = (await query(
-    `SELECT l.*, d.name AS driver_name FROM loads l JOIN drivers d ON d.id = l.driver_id
-     WHERE l.evidence_waived = TRUE
-     ORDER BY l.evidence_waived_on DESC NULLS LAST, l.load_date DESC LIMIT 60`
-  )).rows;
-  const waivedCounts = await evidenceCounts(waivedRows.map(l => l.id));
-  const waivedLoads = waivedRows.map(l => checklistRow(l, l.driver_name, waivedCounts));
+  // The Closed-without-evidence box is retired (Eric, 2026-12-24):
+  // loads once closed out with evidence_waived now flow through the
+  // normal boards above like any other load — open until confirmed,
+  // gone when settled. The flag stays on old rows as history only.
   const vehicleRows = (await query('SELECT truck_number, vin, plate FROM vehicles')).rows;
   const vehicleMap = {};
   vehicleRows.forEach((v) => { const k = String(v.truck_number || '').replace(/#/g, '').trim(); if (!vehicleMap[k] || v.vin) vehicleMap[k] = v; });
@@ -514,8 +510,8 @@ router.get('/', requireLogin, async (req, res) => {
     // [home restructure] The pane also serves the Driver Schedule and
     // the Pending Loads / Pending Empty rows, so their loads join the
     // pane set (same queries, wider ANY($1) list).
-    const paneIds = [...new Set([...missingEvidence.map(x => x.load.id), ...waivedLoads.map(x => x.load.id), ...recentAll.rows.map(l => l.id), ...pending.rows.map(l => l.id), ...scheduleRows.filter(x => x.load).map(x => x.load.id)])];
-    [...missingEvidence, ...waivedLoads].forEach(x => { paneLoads[x.load.id] = x.load; });
+    const paneIds = [...new Set([...missingEvidence.map(x => x.load.id), ...recentAll.rows.map(l => l.id), ...pending.rows.map(l => l.id), ...scheduleRows.filter(x => x.load).map(x => x.load.id)])];
+    [...missingEvidence].forEach(x => { paneLoads[x.load.id] = x.load; });
     recentAll.rows.forEach(l => { if (!paneLoads[l.id]) paneLoads[l.id] = l; });
     pending.rows.forEach(l => { if (!paneLoads[l.id]) paneLoads[l.id] = l; });
     scheduleRows.forEach(x => { if (x.load && !paneLoads[x.load.id]) paneLoads[x.load.id] = x.load; });
@@ -545,7 +541,7 @@ router.get('/', requireLogin, async (req, res) => {
     pending: pending.rows, drivers: drivers.rows,
     idleDrivers: idleDrivers.rows, expiringDocs: expiringDocs.rows, mpgFlags: mpgFlags.rows,
     maintDue,
-    missingEvidence, settledHistory, waivedLoads, stageLabels: STAGE_LABELS, siteMessages, vehicleMap,
+    missingEvidence, settledHistory, stageLabels: STAGE_LABELS, siteMessages, vehicleMap,
     scheduleRows, scheduleDrivers, weekStats, lastWeekStats,
     lastSummary: lastSummary.rows[0], lastFuelCost: parseFloat(lastFuel.rows[0].fuel_cost),
     lastReceiptsTotal: parseFloat(lastReceipts.rows[0].total), lastReceiptsCount: parseInt(lastReceipts.rows[0].n, 10),
