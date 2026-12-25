@@ -4,7 +4,7 @@
 <p><%= load.driver_name %><% if (load.truck_number) { %> · Truck #<%= load.truck_number %><% } %>
    · <%= fmtDate(load.load_date) %> · <%= PROGRESS_LABELS[load.progress] || load.progress %>
    <% if (load.status === 'confirmed') { %> · <b>Confirmed</b><% } %>
-   <% if (load.evidence_waived) { %> · <span style="color:#b3261e"><b>Evidence waived by owner</b></span><% } %></p>
+</p>
 <% if (notice) { %><div class="alert"><%= notice %></div><% } %>
 
 <div class="card">

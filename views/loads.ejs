@@ -150,11 +150,10 @@
            if (loIt.extracted.is_reefer && Number(l.reefer) === 0) mm.push('reefer');
          } %>
       <% if (mm.length) { %><span class="badge flag">⚠ Ticket mismatch: <%= mm.join(', ') %> — re-upload the ticket or fix the entry</span><% } %>
-      <% if (l.evidence_waived) { %><span class="badge warn">증거 없이 완료<%= l.evidence_waived_on ? ' · ' + fmtDate(l.evidence_waived_on) : '' %></span><% } %>
-      <% if (l.confirmed_without_tickets) { %><span class="badge flag">검증 미완</span><% if (l.confirm_memo) { %> <span class="notice"><%= l.confirm_memo %></span><% } %><% } %>
+      <% var owTyped = judgeOverweight(l.cargo_weight, l.size, false); if (owTyped.over) { %><span class="badge flag">O/W over limit — <%= Math.round(Number(l.cargo_weight)).toLocaleString() %> / <%= owTyped.limit.toLocaleString() %> lb</span><% } %>
       <% if (l.status === 'pending') { %><a class="btn small danger" href="/loads/<%= l.id %>/delete-form">Delete</a><% } %>
     </div>
-    <div class="step done"><span class="step-ic">✓</span> <b>Step 1 — Dispatch</b> <% if (l.dispatch_ok) { %><span class="notice"><b>Dispatch approved ✓</b></span><% } else { %><span class="notice"><b>Waiting for owner approval</b></span><% } %>
+    <div class="step done"><span class="step-ic">✓</span> <b>Step 1 — Dispatch</b>
       <div class="step-body">
         <% if (jt === 'in_out_empty') { %>
         <div><b>Load in</b></div>
@@ -225,7 +224,7 @@
       </div>
     </details>
     <% }) %>
-    <% var jobDone = (jt === 'in_out_empty') ? (ev && ev.load_in > 0 && ev.empty_out > 0) : (ev && ev.load_out > 0 && ev.pod > 0 && ev.empty_in > 0); %>
+    <% var jobDone = (jt === 'in_out_empty') ? (ev && ev.load_in > 0 && ev.empty_out > 0) : (l.progress === 'returned'); %>
     <% if (jobDone) { %><div class="step done"><span class="step-ic">✅</span> <b>Job complete</b></div><% } %>
     <div class="step"><span class="step-ic">$</span> <b>Settlement amount — <%= money(loadTotal(l)) %></b> <span class="notice">From the tickets. The owner approves and confirms at the end.</span>
       <div class="step-body"><span class="notice">Rate <%= money(l.rate) %> · Return <%= money(l.return_fee) %> · Prepull <%= money(l.prepull) %> · Reefer <%= money(l.reefer) %> · Detention <%= money(l.detention) %><% if (l.detention_status === 'pending') { %> (pending)<% } %> · Overweight <%= money(l.overweight) %> · FSC <%= money(l.fsc) %></span></div>
@@ -268,22 +267,12 @@
     <% loads.forEach(function(l){ var ev = (typeof evidence !== 'undefined' && evidence) ? evidence[l.id] : null;
        var reasons = [];
        if (l.status === 'pending') {
-         if (!l.dispatch_ok) reasons.push('Dispatch not approved');
-         else if (!l.tickets_ok) {
-           var miss = [];
-           var jt2 = l.job_type || 'standard';
-           if (ev) {
-             if (jt2 === 'in_out_empty') { if (!ev.load_in) miss.push('Load-in'); if (!ev.empty_out) miss.push('Empty-out'); }
-             else { if (!ev.load_out) miss.push('Load-out'); if (!ev.pod) miss.push('POD'); if (!ev.empty_in) miss.push('Empty-in'); }
-           }
-           reasons.push(miss.length ? (miss.join(' · ') + ' ticket') : 'Tickets not approved');
-         }
+         if ((l.progress === 'delivered' || l.progress === 'returned') && !(ev && ev.pod)) reasons.push('POD missing');
          if (l.progress === 'delivered' && !l.yard_drop) reasons.push('Return pending');
          if (l.detention_status === 'pending') reasons.push('Detention review');
        }
-       if (l.confirmed_without_tickets) reasons.push(l.confirm_memo ? l.confirm_memo : 'No ticket');
-       if (l.evidence_waived) reasons.push('Closed w/o evidence');
        if (l.yard_drop) reasons.push('At yard' + (l.yard_drop_on ? ' · ' + fmtDate(l.yard_drop_on) : ''));
+       if (judgeOverweight(l.cargo_weight, l.size, false).over) reasons.push('O/W over limit');
        if (ev && ev.ow) reasons.push('Ticket O/W over');
        var loItC = ev ? (ev.items.filter(function(it){ return it.stage === 'load_out'; }).slice(-1)[0] || null) : null;
        if (loItC && loItC.extracted) {
@@ -431,9 +420,8 @@
     <div class="view-pane-body" id="story-body-<%= l.id %>" data-view-panel="<%= l.id %>" hidden>
       <p style="margin-top:0"><span class="badge <%= l.status %>"><%= l.status === 'confirmed' ? 'Confirmed' : 'Pending' %></span>
         <span class="badge progress"><%= PROGRESS_LABELS[l.progress] || l.progress %></span>
-        <% if (l.confirmed_without_tickets) { %><span class="badge flag">검증 미완</span><% } %>
         <% if (l.yard_drop) { %><span class="badge warn">At yard<%= l.yard_drop_on ? ' since ' + fmtDate(l.yard_drop_on) : '' %></span><% } %>
-        <% if (l.evidence_waived) { %><span class="badge warn">증거 없이 완료<%= l.evidence_waived_on ? ' · ' + fmtDate(l.evidence_waived_on) : '' %></span><% } %></p>
+        <% var owPane = judgeOverweight(l.cargo_weight, l.size, false); if (owPane.over) { %><span class="badge flag">O/W over limit — <%= Math.round(Number(l.cargo_weight)).toLocaleString() %> / <%= owPane.limit.toLocaleString() %> lb</span><% } %></p>
       <%- include('partials/story-line', { steps: (typeof stories !== 'undefined' && stories) ? stories[l.id] : [] }) %>
       <table>
         <tr><th>Date</th><td><%= fmtDate(l.load_date) %></td><th>Driver</th><td><%= l.driver_name %></td></tr>
@@ -448,12 +436,11 @@
         <tr><th>Empty PIN</th><td><%= l.empty_pin || '—' %></td><th>Ticket time</th><td><%= emT ? new Date(emT).toLocaleString() : (l.returned_on ? fmtDate(l.returned_on) : '') %></td></tr>
         <tr><th>Empty container</th><td colspan="3"><%= l.empty_container || '—' %></td></tr>
         <tr><th>First</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Empty in' : 'Load in' %></td><th>Then</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Load out' : (l.job_type === 'in_out_empty' ? 'Empty out' : 'Load out') %></td></tr>
-        <tr><th>Dispatch</th><td><%= l.dispatch_ok ? '✓' : '—' %></td><th>Tickets</th><td><%= l.tickets_ok ? '✓' : '—' %></td></tr>
         <tr><th>Miles</th><td><%= l.miles %></td><th>Std fuel</th><td><% var lane2 = laneFor(l.delivery); %><%= (lane2 && lane2.gallons) ? lane2.gallons + ' gal' : '—' %></td></tr>
         <% if (l.delivered_on) { %><tr><th>Delivered</th><td colspan="3"><%= fmtDate(l.delivered_on) %></td></tr><% } %>
         <% if (l.returned_on) { %><tr><th>Returned</th><td colspan="3"><%= fmtDate(l.returned_on) %></td></tr><% } %>
         <% if (l.notes) { %><tr><th>Notes</th><td colspan="3"><%= l.notes %></td></tr><% } %>
-        <% if (l.confirm_memo) { %><tr><th>Confirm memo</th><td colspan="3"><%= l.confirm_memo %></td></tr><% } %>
+        <% if (l.confirmed_by) { %><tr><th>Confirmed</th><td colspan="3"><%= l.confirmed_by %><% if (l.confirmed_at) { %> · <%= new Date(l.confirmed_at).toLocaleString() %><% } %></td></tr><% } %>
       </table>
       <p><b><%= money(loadTotal(l)) %></b> <span class="notice">Rate <%= money(l.rate) %> · Return <%= money(l.return_fee) %> · Prepull <%= money(l.prepull) %> · Yard <%= money(l.yard_fee || 0) %> · Reefer <%= money(l.reefer) %> · Detention <%= money(l.detention) %><% if (l.detention_status === 'pending') { %> (pending)<% } %> · O/W <%= money(l.overweight) %> · FSC <%= money(l.fsc) %></span></p>
       <% if (isAdmin || scopedDriverId === l.driver_id) { %>
@@ -472,13 +459,10 @@
       <% } %>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
         <% if (isAdmin) { %><button type="button" class="btn small cfm-edit" data-edit-open="<%= l.id %>" data-edit-container="<%= l.container_no || '' %>">EDIT</button><% } %>
-        <% if (isAdmin && l.status === 'pending' && !l.dispatch_ok) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/approve-dispatch"><button class="btn small" type="submit">Approve dispatch</button></form><% } %>
-        <% if (isAdmin && l.status === 'pending' && l.dispatch_ok && !l.tickets_ok) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/approve-tickets"><button class="btn small secondary" type="submit">Approve tickets</button></form><% } %>
         <% if (l.progress === 'scheduled' && (l.job_type || 'standard') !== 'in_out_empty' && (isAdmin || scopedDriverId === l.driver_id)) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/load-out"><button class="btn small" type="submit">Load out ✓ — click</button></form><% } %>
         <% if (l.progress === 'delivered' && (isAdmin || scopedDriverId === l.driver_id)) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/empty-in"><button class="btn small" type="submit">Empty in ✓ — click</button></form><% } %>
         <% if (l.progress === 'delivered' && !l.yard_drop && l.container_no && (isAdmin || scopedDriverId === l.driver_id)) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/yard-drop"><button class="btn small secondary" type="submit">Drop at yard</button></form><% } %>
         <% if (isAdmin && l.yard_drop) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/yard-undrop"><button class="btn small secondary" type="submit">Undo yard drop</button></form><% } %>
-        <% if (isAdmin && l.evidence_waived) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/unwaive-evidence"><button class="btn small secondary" type="submit">취소</button></form><% } %>
         <% if (isAdmin || l.status === 'pending') { %><a class="btn small danger" href="/loads/<%= l.id %>/delete-form">DELETE</a><% } %>
       </div>
       <h4>Evidence</h4>

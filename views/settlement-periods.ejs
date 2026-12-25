@@ -1,0 +1,46 @@
+<%- include('partials/header', { title: 'Period Settlements' }) %>
+<h1>Period Settlements</h1>
+<p class="notice">Monthly / quarterly / yearly totals, rolled up from <b>closed (결재됨) weeks only</b> — the Friday close-out snapshots. Open weeks never appear here. A week belongs to the period its Sunday falls in.</p>
+
+<div class="card">
+  <div style="display:flex;gap:6px;flex-wrap:wrap">
+    <a class="btn <%= grain === 'month' ? '' : 'secondary' %>" href="/settlement/periods?grain=month">Monthly</a>
+    <a class="btn <%= grain === 'quarter' ? '' : 'secondary' %>" href="/settlement/periods?grain=quarter">Quarterly</a>
+    <a class="btn <%= grain === 'year' ? '' : 'secondary' %>" href="/settlement/periods?grain=year">Yearly</a>
+    <a class="btn secondary" href="/settlement">Weekly Settlement</a>
+  </div>
+</div>
+
+<% if (!periods.length) { %>
+<div class="card"><p class="notice">No closed weeks yet — close a week on the Weekly Settlement page and it will roll up here.</p></div>
+<% } %>
+
+<% periods.forEach(function(p){ %>
+<div class="card">
+  <h3 style="margin-top:0"><%= p.label %> <span class="notice">· <%= p.weekCount %> closed week<%= p.weekCount === 1 ? '' : 's' %></span></h3>
+  <div class="table-wrap"><table>
+    <tr><th>Driver</th><th class="num">Revenue</th><th class="num">Fuel</th><th class="num">Insurance</th><th class="num">Net</th><th class="num">Driver pay</th><th class="num">Company share</th></tr>
+    <% p.driverRows.forEach(function(r){ %>
+    <tr>
+      <td><%= r.name %></td>
+      <td class="num"><%= money(r.revenue) %></td>
+      <td class="num"><%= money(r.fuelCost) %></td>
+      <td class="num"><%= money(r.insurance) %></td>
+      <td class="num"><%= money(r.net) %></td>
+      <td class="num"><b><%= money(r.driverPay) %></b></td>
+      <td class="num"><%= money(r.companyNet) %></td>
+    </tr>
+    <% }) %>
+    <tr>
+      <td><b>Total</b></td>
+      <td class="num"><b><%= money(p.totals.revenue) %></b></td>
+      <td class="num"><b><%= money(p.totals.fuelCost) %></b></td>
+      <td class="num"><b><%= money(p.totals.insurance) %></b></td>
+      <td class="num"><b><%= money(p.totals.net) %></b></td>
+      <td class="num"><b><%= money(p.totals.driverPay) %></b></td>
+      <td class="num"><b><%= money(p.totals.companyNet) %></b></td>
+    </tr>
+  </table></div>
+</div>
+<% }) %>
+<%- include('partials/footer') %>

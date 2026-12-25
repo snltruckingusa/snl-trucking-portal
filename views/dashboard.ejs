@@ -210,46 +210,6 @@
     </div>
     <script>(function(){var btn=document.getElementById('settled-more-btn');var box=document.getElementById('settled-more-box');if(!btn||!box)return;btn.addEventListener('click',function(){var open=box.style.display!=='none';box.style.display=open?'none':'';btn.textContent=open?'더보기 — 이전 주 보기 (결재됨 <%= settledHistory.length %>건)':'접기 — 이전 주 숨기기';});})();</script>
     <% } %>
-    <h3>증거 없이 완료 (Closed without evidence)</h3>
-    <% if (typeof waivedLoads === 'undefined' || !waivedLoads.length) { %><p class="notice">None.</p><% } else { %>
-    <% var wkGroups = []; var wkMap = {};
-       waivedLoads.forEach(function(x){
-         var dt = new Date(x.load.load_date);
-         var sun = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - dt.getDay());
-         var key = sun.getFullYear() + '-' + ('0' + (sun.getMonth() + 1)).slice(-2) + '-' + ('0' + sun.getDate()).slice(-2);
-         if (!wkMap[key]) { wkMap[key] = { key: key, sun: sun, items: [] }; wkGroups.push(wkMap[key]); }
-         wkMap[key].items.push(x);
-       });
-       wkGroups.sort(function(a, b){ return a.key < b.key ? 1 : -1; });
-    %>
-    <div class="table-wrap"><table class="ev-compact">
-      <colgroup><col style="width:11%"><col style="width:9%"><col style="width:13%"><col style="width:11%"><col style="width:10%"><col style="width:5%"><col style="width:5%"><col style="width:5%"><col style="width:10%"><col style="width:21%"></colgroup>
-      <thead><tr><th>Date</th><th>Driver</th><th>CTN#/BOL</th><th>Delivery</th><th>City</th><th>Load-Out</th><th>POD</th><th>Empty-In</th><th>CFM Date</th><th>CFM</th></tr></thead>
-      <% wkGroups.forEach(function(g, gi){ %>
-      <tbody<% if (gi > 0) { %> class="waived-more" style="display:none"<% } %>>
-      <tr class="wk-head"><td colspan="10" style="background:#fdf0e4;font-weight:700">Week of <%= fmtDate(g.sun) %> · <%= g.items.length %></td></tr>
-      <% g.items.forEach(function(x){ var l = x.load; %>
-      <tr>
-        <td style="white-space:nowrap"><%= shortDate(l.load_date) %></td>
-        <td class="ev-driver"><%= (x.driver_name || '').split(' ')[0] %></td>
-        <td class="ctn-cell" title="<%= l.container_no || '' %>"><button type="button" class="ctn-link" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>"><%= l.container_no || '—' %></button></td>
-        <td class="ev-place" title="<%= x.company || '' %>"><%= x.company || '—' %></td>
-        <td class="ev-place" title="<%= x.city || '' %>"><%= x.city || '—' %></td>
-        <td style="text-align:center"><%= x.checks.load_out === 'have' ? '✓' : '' %></td>
-        <td style="text-align:center"><%= x.checks.pod === 'have' ? '✓' : '' %></td>
-        <td style="text-align:center"><%= x.checks.empty_in === 'have' ? '✓' : '' %></td>
-        <td style="white-space:nowrap"><%= l.evidence_waived_on ? shortDate(l.evidence_waived_on) : '' %></td>
-        <td class="cfm-cell"><button type="button" class="btn small cfm-edit" data-edit-open="<%= l.id %>" data-edit-container="<%= l.container_no || '' %>">EDIT</button><% if (l.status === 'pending') { %>
-          <form class="inline" method="POST" action="/loads/<%= l.id %>/confirm" style="display:inline"><button class="btn small cfm-confirm" type="submit">CONFIRM</button></form><% } %>
-          <a class="btn small danger" href="/loads/<%= l.id %>/delete-form">DELETE</a></td>
-      </tr>
-      <% }) %>
-      </tbody>
-      <% }) %>
-    </table></div>
-    <% if (wkGroups.length > 1) { %><p style="margin-top:8px"><button type="button" class="btn small secondary" id="waived-more-btn">더보기 — 이전 주 보기</button></p>
-    <script>(function(){var btn=document.getElementById('waived-more-btn');if(!btn)return;btn.addEventListener('click',function(){var hs=document.querySelectorAll('tbody.waived-more');for(var i=0;i<hs.length;i++){if(hs[i].style.display==='none'){hs[i].style.display='';break;}}var left=0;hs.forEach(function(t){if(t.style.display==='none')left++;});if(!left)btn.style.display='none';});})();</script><% } %>
-    <% } %>
       </section>
 
       <section class="card home-block" id="blk-pending-empty" data-home-block>
@@ -614,9 +574,7 @@
     <div class="view-pane-body" id="story-body-<%= l.id %>" data-view-panel="<%= l.id %>" hidden>
       <p style="margin-top:0"><span class="badge <%= l.status %>"><%= l.status === 'confirmed' ? 'Confirmed' : 'Pending' %></span>
         <span class="badge progress"><%= PROGRESS_LABELS[l.progress] || l.progress %></span>
-        <% if (l.confirmed_without_tickets) { %><span class="badge flag">검증 미완</span><% } %>
-        <% if (l.yard_drop) { %><span class="badge warn">At yard<%= l.yard_drop_on ? ' since ' + fmtDate(l.yard_drop_on) : '' %></span><% } %>
-        <% if (l.evidence_waived) { %><span class="badge warn">증거 없이 완료<%= l.evidence_waived_on ? ' · ' + fmtDate(l.evidence_waived_on) : '' %></span><% } %></p>
+        <% if (l.yard_drop) { %><span class="badge warn">At yard<%= l.yard_drop_on ? ' since ' + fmtDate(l.yard_drop_on) : '' %></span><% } %></p>
       <table>
         <tr><th>Date</th><td><%= fmtDate(l.load_date) %></td><th>Driver</th><td><%= l.driver_name %></td></tr>
         <tr><th>Truck</th><td>#<%= l.truck_number || l.driver_truck || '' %></td><th>Job</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Standard' : 'In / Out' %></td></tr>
@@ -630,17 +588,15 @@
         <tr><th>Empty PIN</th><td><%= l.empty_pin || '—' %></td><th>Ticket time</th><td><%= emT ? new Date(emT).toLocaleString() : (l.returned_on ? fmtDate(l.returned_on) : '') %></td></tr>
         <tr><th>Empty container</th><td colspan="3"><%= l.empty_container || '—' %></td></tr>
         <tr><th>First</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Empty in' : 'Load in' %></td><th>Then</th><td><%= (l.job_type || 'standard') === 'standard' ? 'Load out' : (l.job_type === 'in_out_empty' ? 'Empty out' : 'Load out') %></td></tr>
-        <tr><th>Dispatch</th><td><%= l.dispatch_ok ? '✓' : '—' %></td><th>Tickets</th><td><%= l.tickets_ok ? '✓' : '—' %></td></tr>
         <tr><th>Miles</th><td><%= l.miles %></td><th>Std fuel</th><td><% var lane2 = laneFor(l.delivery); %><%= (lane2 && lane2.gallons) ? lane2.gallons + ' gal' : '—' %></td></tr>
         <% if (l.delivered_on) { %><tr><th>Delivered</th><td colspan="3"><%= fmtDate(l.delivered_on) %></td></tr><% } %>
         <% if (l.returned_on) { %><tr><th>Returned</th><td colspan="3"><%= fmtDate(l.returned_on) %></td></tr><% } %>
         <% if (l.notes) { %><tr><th>Notes</th><td colspan="3"><%= l.notes %></td></tr><% } %>
-        <% if (l.confirm_memo) { %><tr><th>Confirm memo</th><td colspan="3"><%= l.confirm_memo %></td></tr><% } %>
+        <% if (l.confirmed_by) { %><tr><th>Confirmed</th><td colspan="3"><%= l.confirmed_by %><% if (l.confirmed_at) { %> · <%= new Date(l.confirmed_at).toLocaleString() %><% } %></td></tr><% } %>
       </table>
       <p><b><%= money(loadTotal(l)) %></b> <span class="notice">Rate <%= money(l.rate) %> · Return <%= money(l.return_fee) %> · Prepull <%= money(l.prepull) %> · Yard <%= money(l.yard_fee || 0) %> · Reefer <%= money(l.reefer) %> · Detention <%= money(l.detention) %><% if (l.detention_status === 'pending') { %> (pending)<% } %> · O/W <%= money(l.overweight) %> · FSC <%= money(l.fsc) %></span></p>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
         <button type="button" class="btn small" data-edit-open="<%= l.id %>" data-edit-container="<%= l.container_no || '' %>" data-view-close="1">EDIT</button>
-        <% if (l.evidence_waived) { %><form class="inline" method="POST" action="/loads/<%= l.id %>/unwaive-evidence"><button class="btn small secondary" type="submit">취소 (undo close-out)</button></form><% } else { %><form class="inline" method="POST" action="/loads/<%= l.id %>/waive-evidence"><button class="btn small secondary" type="submit">증거 없이 완료</button></form><% } %>
         <a class="btn small danger" href="/loads/<%= l.id %>/delete-form">DELETE</a>
       </div>
       <h4>Evidence</h4>
