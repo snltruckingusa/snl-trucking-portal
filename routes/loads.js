@@ -853,6 +853,11 @@ router.post('/', requireLogin, async (req, res) => {
     } catch (e) { /* best-effort — the load itself is saved */ }
   }
   // Drivers land on the day they just entered, so the new load is on screen.
+  // Day-flow (2026-12-28): a load added from the /day page returns there.
+  if (req.body.return_to === 'day') {
+    const dayQ = encodeURIComponent(req.body.load_date || '');
+    return res.redirect(scope ? '/day?day=' + dayQ : '/day?driver_id=' + driver_id + '&day=' + dayQ);
+  }
   res.redirect(scope ? '/loads?day=' + encodeURIComponent(req.body.load_date || '') : '/loads');
 });
 
@@ -1654,6 +1659,11 @@ router.post('/prepulls', requireLogin, uploadMem.single('photo'), async (req, re
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
     [driver_id, workDate, kind, container, amount, m.rows.length ? m.rows[0].id : null,
      req.file.buffer, req.file.mimetype || 'image/jpeg', text || null, req.session.user.username, fromYard]);
+  // Day-flow (2026-12-28): a prepull filed from the /day page returns there.
+  if (req.body.return_to === 'day') {
+    const dayBase = scope ? '/day?day=' + workDate : '/day?driver_id=' + driver_id + '&day=' + workDate;
+    return res.redirect(dayBase + '&notice=' + encodeURIComponent('Prepull submitted — it pays once the owner approves it.'));
+  }
   res.redirect('/loads?day=' + workDate + '&notice=' + encodeURIComponent('Prepull submitted — it pays once the owner approves it.'));
 });
 
