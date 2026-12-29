@@ -34,57 +34,57 @@
   <% const railDone = rail.filter((it) => ['done', 'missed'].includes(it.status)); %>
   <div class="rail">
     <div class="box">
-      <strong>진행 중 (<%= railActive.length %>)</strong>
+      <strong>In progress (<%= railActive.length %>)</strong>
       <% railActive.forEach((it) => { %>
         <a href="/plan/items/<%= it.id %>" class="<%= it.id === item.id ? 'cur' : '' %>">
           <%= it.title %><br>
           <span class="rp"><% if (it.progress) { %><%= it.progress.pct %>% · <%= money(it.progress.actual) %><% } else { %><%= statusLabels[it.status] || it.status %><% } %></span>
         </a>
       <% }) %>
-      <% if (!railActive.length) { %><div class="rp">없음</div><% } %>
+      <% if (!railActive.length) { %><div class="rp">None</div><% } %>
     </div>
     <div class="box">
-      <strong>완료 기록 (<%= railDone.length %>)</strong>
+      <strong>Done (<%= railDone.length %>)</strong>
       <% railDone.forEach((it) => { %>
         <a href="/plan/items/<%= it.id %>" class="<%= it.id === item.id ? 'cur' : '' %>">
           <%= it.title %><br>
-          <span class="rp"><%= statusLabels[it.status] || it.status %><% if (it.created_at) { %> · 구상 <%= fmtDate(it.created_at) %><% } %><% if (it.completed_at) { %> · 완료 <%= fmtDate(it.completed_at) %><% } %></span>
+          <span class="rp"><%= statusLabels[it.status] || it.status %><% if (it.created_at) { %> · Planned <%= fmtDate(it.created_at) %><% } %><% if (it.completed_at) { %> · Done <%= fmtDate(it.completed_at) %><% } %></span>
         </a>
       <% }) %>
-      <% if (!railDone.length) { %><div class="rp">아직 없음</div><% } %>
+      <% if (!railDone.length) { %><div class="rp">None yet</div><% } %>
     </div>
   </div>
 
   <div class="main">
     <h1 style="margin-top:0;"><%= item.title %> <span class="badge"><%= statusLabels[item.status] || item.status %></span>
-    <% if (item.priority != null) { %><span class="badge">우선순위 <%= item.priority %></span><% } %>
-    <% if (item.is_auto) { %><span class="badge">자동이체</span><% } %>
-    <% if (progress && progress.behindMonths >= 0.5) { %><span class="badge behind">약 <%= progress.behindMonths.toFixed(1) %>개월분 뒤처짐</span><% } %></h1>
-    <p class="muted" style="margin-top:-6px;">구상 <%= item.created_at ? fmtDate(item.created_at) : '—' %><% if (item.completed_at) { %> · 완료 <%= fmtDate(item.completed_at) %><% } %></p>
+    <% if (item.priority != null) { %><span class="badge">Priority <%= item.priority %></span><% } %>
+    <% if (item.is_auto) { %><span class="badge">Auto-pay</span><% } %>
+    <% if (progress && progress.behindMonths >= 0.5) { %><span class="badge behind">About <%= progress.behindMonths.toFixed(1) %> months behind</span><% } %></h1>
+    <p class="muted" style="margin-top:-6px;">Planned <%= item.created_at ? fmtDate(item.created_at) : '—' %><% if (item.completed_at) { %> · Done <%= fmtDate(item.completed_at) %><% } %></p>
 
     <% if (notice) { %><p style="background:#e8f5e9;border:1px solid #a5d6a7;padding:8px 12px;border-radius:6px;"><%= notice %></p><% } %>
     <% if (error) { %><p style="background:#fdecea;border:1px solid #ef9a9a;padding:8px 12px;border-radius:6px;"><%= error %></p><% } %>
 
     <div class="panel">
       <div class="grid">
-        <div><div class="k">목표 (Target)</div><div class="v" style="font-size:15px;"><%= item.target_text || '—' %></div>
+        <div><div class="k">Target</div><div class="v" style="font-size:15px;"><%= item.target_text || '—' %></div>
         <% if (progress) { %><div class="muted"><%= money(progress.target) %></div><% } %></div>
         <% if (progress) { %>
-        <div><div class="k">월 목표</div><div class="v" style="font-size:15px;"><%= money(progress.target / 12) %></div></div>
-        <div><div class="k">실적 누계 (Actual)</div><div class="v"><%= money(total) %></div><div class="muted"><%= progress.pct %>% of target</div></div>
-        <div><div class="k">발란스 (vs 기대치)</div><div class="v <%= progress.balance >= 0 ? 'pos' : 'neg' %>"><%= money(progress.balance) %></div><div class="muted">기대치 <%= money(progress.expected) %> · 시간 경과 <%= progress.timePct %>%</div></div>
-        <div><div class="k">예상 달성일 (at this pace)</div><div class="v" style="font-size:15px;"><% if (progress.projected === 'done') { %>달성 완료<% } else if (progress.projected) { %><%= fmtDate(progress.projected) %><% } else { %>—<% } %></div></div>
+        <div><div class="k">Monthly target</div><div class="v" style="font-size:15px;"><%= money(progress.target / 12) %></div></div>
+        <div><div class="k">Actual total</div><div class="v"><%= money(total) %></div><div class="muted"><%= progress.pct %>% of target</div></div>
+        <div><div class="k">Balance (vs expected)</div><div class="v <%= progress.balance >= 0 ? 'pos' : 'neg' %>"><%= money(progress.balance) %></div><div class="muted">Expected <%= money(progress.expected) %> · Time elapsed <%= progress.timePct %>%</div></div>
+        <div><div class="k">Projected finish (at this pace)</div><div class="v" style="font-size:15px;"><% if (progress.projected === 'done') { %>Done<% } else if (progress.projected) { %><%= fmtDate(progress.projected) %><% } else { %>—<% } %></div></div>
         <% } else { %>
-        <div><div class="k">실적 기록</div><div class="v" style="font-size:15px;"><%= entries.length %>건</div></div>
+        <div><div class="k">Progress entries</div><div class="v" style="font-size:15px;"><%= entries.length %></div></div>
         <% } %>
       </div>
-      <div style="margin-top:8px;"><span class="k">이유 (Reason):</span> <%= item.reason || '—' %></div>
-      <% if (item.actual_text) { %><div style="margin-top:4px;"><span class="k">실적 메모:</span> <%= item.actual_text %></div><% } %>
-      <% if (item.variance_reason) { %><div style="margin-top:4px;"><span class="k">맞거나 어긋난 이유:</span> <%= item.variance_reason %></div><% } %>
+      <div style="margin-top:8px;"><span class="k">Reason:</span> <%= item.reason || '—' %></div>
+      <% if (item.actual_text) { %><div style="margin-top:4px;"><span class="k">Actual note:</span> <%= item.actual_text %></div><% } %>
+      <% if (item.variance_reason) { %><div style="margin-top:4px;"><span class="k">Why it matched or missed:</span> <%= item.variance_reason %></div><% } %>
     </div>
 
     <% if (monthly.length) { %>
-    <h2>월별 집계 (자동)</h2>
+    <h2>Monthly totals (automatic)</h2>
     <table class="mo">
       <thead><tr><th>Month</th><th>Amount</th><th>Entries</th><th>Cumulative</th></tr></thead>
       <tbody>
@@ -95,19 +95,19 @@
     </table>
     <% } %>
 
-    <h2>진행 기록 추가</h2>
+    <h2>Add a progress entry</h2>
     <form class="inline" method="post" action="/plan/items/<%= item.id %>/entries" style="border:1px solid #ddd;border-radius:8px;padding:12px;max-width:640px;">
-      <label>Date (움직인 날)</label>
+      <label>Date (the day it moved)</label>
       <input type="date" name="entry_date">
-      <label>Amount (금액 — 없으면 비워둬요)</label>
+      <label>Amount (leave empty if none)</label>
       <input type="number" step="0.01" name="amount">
-      <label>Note — 무슨 일이 있었는지, 미진하면 그 이유</label>
-      <textarea name="note" placeholder="예: 11월 자동이체 완료 / 이번 달은 수리비 때문에 절반만"></textarea>
+      <label>Note — what happened; if it fell short, why</label>
+      <textarea name="note" placeholder="e.g. November auto-pay done / only half this month because of a repair bill"></textarea>
       <p><button type="submit">Add progress</button></p>
     </form>
 
-    <h2>일일 진행상황</h2>
-    <% if (!entries.length) { %><p class="muted">아직 기록이 없어요. 돈이 움직이거나 일이 진행된 날, 한 줄씩 쌓으면 됩니다.</p><% } %>
+    <h2>Daily progress</h2>
+    <% if (!entries.length) { %><p class="muted">No entries yet. Add one line for each day money moved or work progressed.</p><% } %>
     <% entries.forEach((e) => { %>
       <div class="entry">
         <span class="muted"><%= fmtDate(e.entry_date) %></span>
@@ -130,7 +130,7 @@
     <% }) %>
 
     <details style="margin-top:20px;">
-      <summary class="muted">Edit this plan item (목표·이유·상태)</summary>
+      <summary class="muted">Edit this plan item (target · reason · status)</summary>
       <form class="inline" method="post" action="/plan/items/<%= item.id %>/edit" style="max-width:640px;">
         <input type="hidden" name="back" value="item">
         <label>Title</label>
@@ -145,9 +145,9 @@
         <textarea name="actual_text"><%= item.actual_text || '' %></textarea>
         <label>Why it hit / missed</label>
         <textarea name="variance_reason"><%= item.variance_reason || '' %></textarea>
-        <label>Priority (순위 — 작을수록 먼저)</label>
+        <label>Priority (lower comes first)</label>
         <input type="number" name="priority" value="<%= item.priority != null ? item.priority : '' %>" min="1">
-        <label><input type="checkbox" name="is_auto" <%= item.is_auto ? 'checked' : '' %>> 자동이체 (항상 우선)</label>
+        <label><input type="checkbox" name="is_auto" <%= item.is_auto ? 'checked' : '' %>> Auto-pay (always first)</label>
         <label>Status</label>
         <select name="status">
           <% statuses.forEach((s) => { %><option value="<%= s %>" <%= item.status === s ? 'selected' : '' %>><%= statusLabels[s] %></option><% }) %>

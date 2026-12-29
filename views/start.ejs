@@ -1,5 +1,5 @@
 <%- include('partials/header', { title: 'Getting Started' }) %>
-<h1>Getting Started — 시작하기</h1>
+<h1>Getting Started</h1>
 <p class="notice">Welcome, <%= driver.name %>. This page walks you through everything a new driver has to hand in.
 Everything you upload here is stored in <a href="/documents">My File</a> — this is only the guide, the records live in one place.</p>
 
@@ -7,7 +7,7 @@ Everything you upload here is stored in <a href="/documents">My File</a> — thi
 
 <% if (allDone) { %>
 <div class="card" style="border:2px solid #2e7d32;">
-  <h2>✔ 완료 — You're all set</h2>
+  <h2>✔ Done — You're all set</h2>
   <p>Every document and profile item is in. From here on, keep everything current in <a href="/documents">My File</a>.</p>
 </div>
 <% } else { %>
@@ -18,7 +18,7 @@ Everything you upload here is stored in <a href="/documents">My File</a> — thi
 <% } %>
 
 <div class="card">
-  <h2>Your documents — 내가 올릴 서류</h2>
+  <h2>Your documents — what you upload</h2>
   <% mine.forEach(function(c){ %>
   <div style="border-top:1px solid #eee;padding:10px 0">
     <% if (c.doc) { %>
@@ -40,18 +40,18 @@ Everything you upload here is stored in <a href="/documents">My File</a> — thi
 </div>
 
 <div class="card">
-  <h2>The office prepares these — 회사가 준비해요</h2>
+  <h2>The office prepares these</h2>
   <p class="notice">You do not upload these. The office gets them and they appear in your file automatically.</p>
   <% office.forEach(function(c){ %>
   <div style="border-top:1px solid #eee;padding:8px 0">
     <% if (c.doc) { %><strong>✔ <%= c.label %></strong> <span class="notice">— on file · <%= fmtDate(c.doc.uploaded_at) %></span>
-    <% } else { %><strong><%= c.label %></strong> <span class="notice">— 회사에서 준비 중입니다 (the office is preparing this)</span><% } %>
+    <% } else { %><strong><%= c.label %></strong> <span class="notice">— The office is preparing this</span><% } %>
   </div>
   <% }) %>
 </div>
 
 <div class="card">
-  <h2>Your information — 내 정보</h2>
+  <h2>Your information</h2>
   <% profile.forEach(function(i){ %>
   <div style="border-top:1px solid #eee;padding:8px 0">
     <% if (i.done) { %><strong>✔ <%= i.label %></strong>

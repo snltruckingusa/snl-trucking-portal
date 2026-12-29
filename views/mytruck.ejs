@@ -13,15 +13,15 @@
   <% var renewalDays = nextRenewal ? Math.round((new Date(nextRenewal.on + 'T00:00:00') - new Date(todayISO + 'T00:00:00')) / 86400000) : null; %>
   <% if (missingDocs.length) { %>
   <div style="border-left:4px solid #b26a00;padding:8px 12px;margin-bottom:12px">
-    <b>부족한 서류 · Missing documents</b>
+    <b>Missing documents</b>
     <ul class="check-list" style="margin-top:6px">
       <% missingDocs.forEach(function(c){ %><li>☐ <b><%= c.label %></b> — <span class="notice"><%= c.who === 'Driver' ? 'upload it with Edit below' : 'the company prepares this one' %></span><% if (c.pendingDoc) { %> · ⏳ <span class="notice">new upload waiting for owner review</span><% } %></li><% }) %>
     </ul>
   </div>
   <% } else { %>
-  <p><span class="badge ok">✓ 전부 완료</span> <span class="notice">All truck documents are on file.</span></p>
+  <p><span class="badge ok">✓ All complete</span> <span class="notice">All truck documents are on file.</span></p>
   <% } %>
-  <% if (nextRenewal) { %><p class="notice">다음 갱신 · Next renewal: <b><%= nextRenewal.label %></b> — <%= nextRenewal.on %><% if (renewalDays !== null) { %> (<%= renewalDays %> days left)<% } %></p><% } %>
+  <% if (nextRenewal) { %><p class="notice">Next renewal: <b><%= nextRenewal.label %></b> — <%= nextRenewal.on %><% if (renewalDays !== null) { %> (<%= renewalDays %> days left)<% } %></p><% } %>
   <ul class="check-list">
     <% vchecklist.forEach(function(c){ %>
     <li>

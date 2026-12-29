@@ -43,10 +43,10 @@
   <% var missingMine = checklist.filter(function(c){ return !c.doc && c.who === 'Driver'; }); %>
   <% var missingCompany = checklist.filter(function(c){ return !c.doc && c.who !== 'Driver'; }); %>
   <% if (!missingMine.length && !missingCompany.length) { %>
-  <p><span class="badge ok">✓ 전부 완료</span> <span class="notice">Missing documents — none. Your file is complete.</span></p>
+  <p><span class="badge ok">✓ All complete</span> <span class="notice">Missing documents — none. Your file is complete.</span></p>
   <% } else { %>
   <div style="border-left:4px solid #b26a00;padding:8px 12px;margin-bottom:14px">
-    <b>부족한 서류 · Missing documents</b>
+    <b>Missing documents</b>
     <ul class="check-list" style="margin-top:6px">
       <% missingMine.forEach(function(c){ %><li>☐ <b><%= c.label %></b> — <span class="notice">upload it below</span></li><% }) %>
       <% missingCompany.forEach(function(c){ %><li>☐ <%= c.label %> — <span class="notice">the company prepares this one</span></li><% }) %>

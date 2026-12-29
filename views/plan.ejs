@@ -34,7 +34,7 @@
   .box { border:1px solid #ddd; border-radius:8px; padding:8px 10px; margin-bottom:12px; }
 </style>
 
-<h1>Plan — 계획의 방</h1>
+<h1>Plan</h1>
 <p>The year's money, in one view: what came in, what went out, what is left — and how the
 remaining pool is being saved into each plan basket, in priority order.</p>
 
@@ -52,68 +52,68 @@ remaining pool is being saved into each plan basket, in priority order.</p>
   <% const railDone = items.filter((it) => ['done', 'missed'].includes(it.status)); %>
   <div class="rail">
     <div class="box">
-      <strong>진행 중 (<%= railActive.length %>)</strong>
+      <strong>In progress (<%= railActive.length %>)</strong>
       <% railActive.forEach((it) => { %>
         <a href="/plan/items/<%= it.id %>">
           <span class="rt"><%= it.title %></span><br>
           <span class="rp"><% if (it.progress) { %><%= it.progress.pct %>% · <%= money(it.progress.actual) %> / <%= money(it.progress.target) %><% } else { %><%= statusLabels[it.status] || it.status %><% } %></span>
         </a>
       <% }) %>
-      <% if (!railActive.length) { %><div class="rp">없음</div><% } %>
+      <% if (!railActive.length) { %><div class="rp">None</div><% } %>
     </div>
     <div class="box">
-      <strong>완료 기록 (<%= railDone.length %>)</strong>
+      <strong>Done (<%= railDone.length %>)</strong>
       <% railDone.forEach((it) => { %>
         <a href="/plan/items/<%= it.id %>">
           <span class="rt"><%= it.title %></span><br>
-          <span class="rp"><%= statusLabels[it.status] || it.status %><% if (it.created_at) { %> · 구상 <%= fmtDate(it.created_at) %><% } %><% if (it.completed_at) { %> · 완료 <%= fmtDate(it.completed_at) %><% } %></span>
+          <span class="rp"><%= statusLabels[it.status] || it.status %><% if (it.created_at) { %> · Planned <%= fmtDate(it.created_at) %><% } %><% if (it.completed_at) { %> · Done <%= fmtDate(it.completed_at) %><% } %></span>
         </a>
       <% }) %>
-      <% if (!railDone.length) { %><div class="rp">아직 없음</div><% } %>
+      <% if (!railDone.length) { %><div class="rp">None yet</div><% } %>
     </div>
   </div>
 
   <div class="main">
     <% const fmax = Math.max(1, flow.income, Math.abs(flow.expenses)); %>
     <div class="flowbox">
-      <div class="muted"><%= year %> 돈의 흐름 — Ledger 기준 <% if (flow.asOf) { %><%= fmtDate(flow.asOf) %>까지<% } else { %>아직 데이터 없음<% } %></div>
-      <div style="margin-top:8px;">인컴 (Income) <strong class="pos"><%= money(flow.income) %></strong></div>
+      <div class="muted"><%= year %> money flow — per the Ledger<% if (flow.asOf) { %>, as of <%= fmtDate(flow.asOf) %><% } else { %> — no data yet<% } %></div>
+      <div style="margin-top:8px;">Income <strong class="pos"><%= money(flow.income) %></strong></div>
       <div class="fbar" style="width:<%= Math.round(flow.income / fmax * 100) %>%;"></div>
       <% flow.groups.forEach((g) => { %>
         <div><%= g.label %> <strong class="neg"><%= money(g.total) %></strong></div>
         <div class="fbar exp" style="width:<%= Math.round(Math.abs(g.total) / fmax * 100) %>%;"></div>
       <% }) %>
-      <div style="font-size:19px;font-weight:700;margin-top:6px;">잔량 (남은 풀): <%= money(flow.pool) %></div>
-      <div class="muted">이 중 바구니 적립 <%= money(flow.allocated) %> · 아직 풀에 남은 돈 <strong><%= money(flow.poolLeft) %></strong></div>
+      <div style="font-size:19px;font-weight:700;margin-top:6px;">Left (pool remaining): <%= money(flow.pool) %></div>
+      <div class="muted">Of this, put into baskets <%= money(flow.allocated) %> · still left in the pool <strong><%= money(flow.poolLeft) %></strong></div>
       <% if (overall) { %>
-      <div class="muted" style="margin-top:6px;">바구니 전체 진행: <%= money(overall.actual) %> / <%= money(overall.target) %> (<%= overall.pct %>%)
-      <% if (overall.behindCount) { %> · <span class="neg"><strong>뒤처진 항목 <%= overall.behindCount %>개</strong></span><% } else { %> · 뒤처진 항목 없음<% } %></div>
+      <div class="muted" style="margin-top:6px;">All baskets: <%= money(overall.actual) %> / <%= money(overall.target) %> (<%= overall.pct %>%)
+      <% if (overall.behindCount) { %> · <span class="neg"><strong><%= overall.behindCount %> items behind</strong></span><% } else { %> · nothing behind<% } %></div>
       <% } %>
       <% if (shares) { %>
-      <div style="margin-top:8px;"><strong><%= shares.ym %> 풀 배분</strong> <span class="muted">(이달 적립 <%= money(shares.total) %> 중 누가 몇 % 가져갔나)</span>
+      <div style="margin-top:8px;"><strong><%= shares.ym %> pool split</strong> <span class="muted">(of the <%= money(shares.total) %> put in this month, who took what %)</span>
         <% shares.rows.forEach((s) => { %><div class="muted"><%= s.title %>: <%= money(s.amount) %> (<%= s.pct %>%)</div><% }) %>
       </div>
       <% } %>
     </div>
 
-    <h2>바구니 성적표 — <%= year %></h2>
+    <h2>Basket scorecard — <%= year %></h2>
     <% items.filter((it) => it.progress).forEach((it) => { const pr = it.progress; const behind = pr.behindMonths >= 0.5; %>
       <div class="prow">
         <strong><a href="/plan/items/<%= it.id %>"><%= it.title %></a></strong>
-        <% if (it.priority != null) { %><span class="badge">우선순위 <%= it.priority %></span><% } %>
-        <% if (it.is_auto) { %><span class="badge auto">자동이체</span><% } %>
-        <% if (behind && it.is_auto) { %><span class="badge behind">약 <%= pr.behindMonths.toFixed(1) %>개월분 뒤처짐</span><% } else if (behind) { %><span class="badge">홀드 가능 · 약 <%= pr.behindMonths.toFixed(1) %>개월분 밀림</span><% } %>
+        <% if (it.priority != null) { %><span class="badge">Priority <%= it.priority %></span><% } %>
+        <% if (it.is_auto) { %><span class="badge auto">Auto-pay</span><% } %>
+        <% if (behind && it.is_auto) { %><span class="badge behind">About <%= pr.behindMonths.toFixed(1) %> months behind</span><% } else if (behind) { %><span class="badge">Can hold · about <%= pr.behindMonths.toFixed(1) %> months behind</span><% } %>
         <div class="bar">
           <div class="time" style="width:<%= pr.timePct %>%;"></div>
           <div class="act <%= behind && it.is_auto ? 'behind' : '' %>" style="width:<%= pr.pct %>%;"></div>
         </div>
-        <div class="muted">목표 <%= money(pr.target) %> · 실적 <%= money(pr.actual) %> · 발란스 <span class="<%= pr.balance >= 0 ? 'pos' : 'neg' %>"><%= money(pr.balance) %></span> · 시간 경과 <%= pr.timePct %>% · <a href="/plan/items/<%= it.id %>">자세히 →</a></div>
+        <div class="muted">Target <%= money(pr.target) %> · Actual <%= money(pr.actual) %> · Balance <span class="<%= pr.balance >= 0 ? 'pos' : 'neg' %>"><%= money(pr.balance) %></span> · Time elapsed <%= pr.timePct %>% · <a href="/plan/items/<%= it.id %>">Details →</a></div>
       </div>
     <% }) %>
 
     <% const sched = items.filter((it) => !it.progress); %>
     <% if (sched.length) { %>
-    <h2>일정 항목</h2>
+    <h2>Scheduled items</h2>
     <% sched.forEach((it) => { %>
       <div class="sched"><a href="/plan/items/<%= it.id %>"><strong><%= it.title %></strong></a>
       <span class="badge"><%= statusLabels[it.status] || it.status %></span>
@@ -121,12 +121,12 @@ remaining pool is being saved into each plan basket, in priority order.</p>
     <% }) %>
     <% } %>
 
-    <h2>우선순위 테이블</h2>
-    <p class="muted">풀이 부족하면 위에서부터 채웁니다. <strong>자동이체</strong> 항목은 항상 먼저 챙기고, 나머지는 밀리면 홀드해서 다음 달로 넘깁니다. 순위를 바꾸고 Save를 누르세요.</p>
+    <h2>Priority table</h2>
+    <p class="muted">If the pool runs short, fill from the top. <strong>Auto-pay</strong> items are always covered first; the rest can be held and pushed to next month. Change the order and press Save.</p>
     <form method="post" action="/plan/priorities">
       <input type="hidden" name="plan_year" value="<%= year %>">
       <table class="prio">
-        <thead><tr><th>순위</th><th>항목</th><th class="num">월 목표</th><th>자동이체</th><th>상태</th></tr></thead>
+        <thead><tr><th>Rank</th><th>Item</th><th class="num">Monthly target</th><th>Auto-pay</th><th>Status</th></tr></thead>
         <tbody>
           <% priorityItems.forEach((it) => { const pr = it.progress; const behind = pr.behindMonths >= 0.5; %>
           <tr>
@@ -134,7 +134,7 @@ remaining pool is being saved into each plan basket, in priority order.</p>
             <td><a href="/plan/items/<%= it.id %>"><%= it.title %></a></td>
             <td class="num"><%= money(pr.target / 12) %></td>
             <td><input type="checkbox" name="auto_<%= it.id %>" <%= it.is_auto ? 'checked' : '' %>></td>
-            <td><% if (behind && it.is_auto) { %><span class="neg"><strong>뒤처짐 — 먼저 챙길 것</strong></span><% } else if (behind) { %><span class="muted">밀림 — 홀드 가능</span><% } else { %><span class="pos">정상</span><% } %></td>
+            <td><% if (behind && it.is_auto) { %><span class="neg"><strong>Behind — cover first</strong></span><% } else if (behind) { %><span class="muted">Behind — can hold</span><% } else { %><span class="pos">On track</span><% } %></td>
           </tr>
           <% }) %>
         </tbody>
@@ -151,7 +151,7 @@ remaining pool is being saved into each plan basket, in priority order.</p>
         <% kinds.forEach((k) => { %><option value="<%= k %>"><%= kindLabels[k] %></option><% }) %>
       </select>
       <label>Memo — what happened, what was decided, and why</label>
-      <textarea name="body" required placeholder="한두 줄이면 충분해요. 결정이 있는 날은 이유까지."></textarea>
+      <textarea name="body" required placeholder="A line or two is enough. On decision days, add the reason."></textarea>
       <p><button type="submit">Save memo</button></p>
     </form>
 
@@ -161,7 +161,7 @@ remaining pool is being saved into each plan basket, in priority order.</p>
       <label>Title</label>
       <input type="text" name="title" required>
       <label>Target (text)</label>
-      <input type="text" name="target_text" placeholder="예: 연 $45,000 (월 $3,750) / 2027년 6월">
+      <input type="text" name="target_text" placeholder="e.g. $45,000 a year ($3,750/mo) / June 2027">
       <label>Target amount (numbers only, optional)</label>
       <input type="number" step="0.01" name="target_amount">
       <label>Reason</label>

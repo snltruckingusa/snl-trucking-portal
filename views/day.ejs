@@ -2,13 +2,13 @@
 <style>
   /* Day-flow (Eric's redesign, 2026-12-28; v3, 2026-12-29 — Eric's
      final flow + visual state design):
-     - The page is grouped by kind of work: 터미널 일 (terminal
-       block: cards' stages 1–3 + extra boxes) → 배송 · POD
-       (delivery section) → 데일리 정산 (itemized settlement).
+     - The page is grouped by kind of work: Terminal work (terminal
+       block: cards' stages 1–3 + extra boxes) → Delivery · POD
+       (delivery section) → Daily settlement (itemized settlement).
      - EVERY section and step sits in its own BOX, with a clear
        vertical gap between boxes — one step reads as one paragraph.
      - COLOR = STATE (Eric, 2026-12-29): the step the driver is on
-       now (not yet confirmed) is light pastel pink (연분홍); the
+       now (not yet confirmed) is light pastel pink; the
        moment it is confirmed its box turns green; the next step
        turns pink, and so on. Future steps stay neutral/dim in their
        boxes. Navy/orange stays the page frame, headers and the big
@@ -46,7 +46,7 @@
   .settle-grand b { color:#e06a12; font-size:26px; }
 </style>
 
-<h1>오늘의 일 — Day Flow</h1>
+<h1>Today's Work — Day Flow</h1>
 <% if (typeof notice !== 'undefined' && notice) { %><div class="alert"><%= notice %></div><% } %>
 
 <div class="card">
@@ -63,12 +63,12 @@
         <a class="btn secondary" href="/day?day=<%= nextDay %><%= isAdmin ? '&driver_id=' + driver.id : '' %>">Next day →</a></div>
     </div>
   </form>
-  <p class="notice" style="margin-top:8px"><b><%= driver.name %></b><% if (driver.truck_number) { %> · Truck #<%= String(driver.truck_number).replace(/^#/, '') %><% } %> · <%= dayLabel %> — 위에서 아래로, 오늘 일하는 순서 그대로입니다. <b>연분홍 칸이 지금 할 일</b>이고, 확인하면 <b>초록</b>으로 바뀝니다.</p>
+  <p class="notice" style="margin-top:8px"><b><%= driver.name %></b><% if (driver.truck_number) { %> · Truck #<%= String(driver.truck_number).replace(/^#/, '') %><% } %> · <%= dayLabel %> — Work from top to bottom, in the order you do it today. <b>The pink box is your job now</b>, and when you confirm it, it turns <b>green</b>.</p>
 </div>
 
 <%
   // Loads whose empty return is covered by one of today's cards
-  // (Stage 2) are not repeated in the 엑스트라 엠티 리턴 box below.
+  // (Stage 2) are not repeated in the extra empty return box below.
   var matchedIds = {};
   Object.keys(emptyMatch || {}).forEach(function(k){ matchedIds[emptyMatch[k].id] = true; });
   var returnsOwed = outstanding.filter(function(l){ return l.progress === 'delivered' && !matchedIds[l.id]; });
@@ -77,23 +77,23 @@
   var extraReturns = returnsOwed.concat(loads.filter(function(l){ return l.progress === 'delivered' && !l.yard_drop && !matchedIds[l.id]; }));
 %>
 
-<!-- ================= 터미널 일 ================= -->
+<!-- ================= Terminal work ================= -->
 <div class="section-box">
-  <div class="section-head">터미널 일 — Terminal work</div>
-  <p class="notice section-sub">오더 등록부터 엠티 리턴, 로드아웃까지 — 터미널에서 하는 일을 한곳에 모았습니다.</p>
+  <div class="section-head">Terminal Work</div>
+  <p class="notice section-sub">Order registration, empty return, and load-out — all the terminal work in one place.</p>
 
   <div class="add-box" id="order-reg">
-    <h3 style="margin-top:0">오더 등록 — 주문 사진으로 등록</h3>
-    <p class="notice">주문(오더카드) 사진을 올리면 내용을 읽어서 입력 화면이 열립니다. 확인하고 저장하면 아래에 카드가 생기고, 그 카드의 1단계가 초록으로 바뀝니다. 잘못 읽힌 값은 저장 전에 고치면 됩니다.</p>
+    <h3 style="margin-top:0">Register Order — with the order photo</h3>
+    <p class="notice">Upload a photo of the order card and the entry form opens with the details filled in. Check them and save, and a card appears below with Step 1 green. If a value was read wrong, fix it before you save.</p>
     <form method="POST" action="/loads/ocr" enctype="multipart/form-data">
-      <div><label>주문 사진</label><input type="file" name="ticket" accept="image/*" required></div>
-      <button class="btn-big" type="submit">오더 등록</button>
+      <div><label>Order photo</label><input type="file" name="ticket" accept="image/*" required></div>
+      <button class="btn-big" type="submit">Register Order</button>
     </form>
-    <p class="notice" style="margin-top:8px">사진 없이 컨테이너 번호만으로 직접 넣는 일은 아래 “엑스트라 로드 추가” 칸을 쓰세요.</p>
+    <p class="notice" style="margin-top:8px">To add a job with just a container number and no photo, use the “+ Extra Load” box below.</p>
   </div>
 
   <% if (!loads.length) { %>
-  <div class="step-card"><p class="notice">이 날짜에 등록된 오더카드가 없습니다. 위 “오더 등록”으로 사진을 올리거나, 아래 “엑스트라 로드 추가”로 직접 넣을 수 있습니다.</p></div>
+  <div class="step-card"><p class="notice">No order cards for this date yet. Upload a photo under “Register Order” above, or add one directly under “+ Extra Load” below.</p></div>
   <% } %>
 
   <% loads.forEach(function(l){
@@ -111,9 +111,9 @@
     </div>
 
     <% if (jt !== 'standard') { %>
-    <div class="step future"><span class="step-ic">·</span> <b><%= jt === 'in_out_empty' ? 'Load in · Empty out' : 'Load in · Load out' %> 작업</b>
-      <span class="notice">이 형태의 작업은 이 카드에서는 요약만 보입니다.
-      <a class="btn small secondary" href="/loads?day=<%= fmtDate(l.load_date) %>">기존 화면에서 열기</a></span>
+    <div class="step future"><span class="step-ic">·</span> <b><%= jt === 'in_out_empty' ? 'Load in · Empty out' : 'Load in · Load out' %> job</b>
+      <span class="notice">This kind of job shows as a summary only on this card.
+      <a class="btn small secondary" href="/loads?day=<%= fmtDate(l.load_date) %>">Open in the regular screen</a></span>
     </div>
     <div class="step"><span class="step-ic">$</span> <b>Settlement amount — <%= money(loadTotal(l)) %></b>
       <div class="step-body"><span class="notice">Rate <%= money(l.rate) %> · Return <%= money(l.return_fee) %> · Prepull <%= money(l.prepull) %> · Reefer <%= money(l.reefer) %> · Detention <%= money(l.detention) %><% if (l.detention_status === 'pending') { %> (pending)<% } %> · Overweight <%= money(l.overweight) %> · FSC <%= money(l.fsc) %></span></div>
@@ -122,10 +122,10 @@
        // ---- Stage states (standard flow, Eric's final spec) ----
        var dispItem = ev ? (ev.items.filter(function(it){ return it.stage === 'dispatch'; }).slice(-1)[0] || null) : null;
        var podItem = ev ? (ev.items.filter(function(it){ return it.stage === 'pod'; }).slice(-1)[0] || null) : null;
-       // Stage 1 — 오더 등록: done when the order capture is on file
+       // Stage 1 — Order registration: done when the order capture is on file
        // or the office registered the load container.
        var s1done = !!dispItem || !!l.container_no;
-       // Stage 2 — 엠티 리턴: on the matched earlier load.
+       // Stage 2 — Empty return: on the matched earlier load.
        var s2state;
        if (!l.empty_container || !em) { s2state = 'skip'; }
        else if (em.progress === 'returned') { s2state = 'done'; }
@@ -133,13 +133,13 @@
        else { s2state = 'wait'; }
        if (!s1done && (s2state === 'action' || s2state === 'wait')) { s2state = 'locked'; }
        var s2passed = (s2state === 'done' || s2state === 'skip');
-       // Stage 3 — 로드아웃: done once picked.
+       // Stage 3 — Load-out: done once picked.
        var s3done = ['picked', 'delivered', 'returned'].includes(l.progress);
        // Stage 4 lives in the delivery section; the card only points.
        var s4done = !!podItem || ['delivered', 'returned'].includes(l.progress);
     %>
     <% if (s1done) { %>
-    <div class="step done"><span class="step-ic">✓</span> <b>1단계 — 오더 등록</b>
+    <div class="step done"><span class="step-ic">✓</span> <b>Step 1 — Register Order</b>
       <div class="step-body">
         <div><b>Load out</b></div>
         <div class="notice">Container #: <b><%= l.container_no || '—' %></b><% if (l.load_pin) { %> · PIN #: <%= l.load_pin %><% } %><% if (l.bol_ref) { %> · BOL #: <%= l.bol_ref %><% } %></div>
@@ -147,53 +147,53 @@
         <div class="notice">Container #: <b><%= l.empty_container || '—' %></b><% if (l.empty_pin) { %> · PIN #: <%= l.empty_pin %><% } %></div>
         <div style="margin-top:6px"><b>Delivery</b></div>
         <div class="notice"><% if (l.d_company) { %>Company name: <%= l.d_company %><br><% } %><% if (l.d_address) { %>Address: <%= l.d_address %><br><% } %><% if (!l.d_company && !l.d_address && l.notes) { %><%= l.notes %><br><% } %>City: <%= l.delivery || '?' %><% if (l.appointment) { %><br>Appointment: <%= new Date(l.appointment).toLocaleString() %><% } %></div>
-        <% if (dispItem) { %><div class="notice" style="margin-top:6px">주문 사진 등록됨 · <a href="/loads/evidence/<%= dispItem.id %>/photo" target="_blank">사진 보기</a></div><% } %>
-        <% if (isAdmin) { %><div style="margin-top:6px"><a class="btn small secondary" href="/loads?day=<%= fmtDate(l.load_date) %>">주문 내용 수정 (기존 화면)</a></div><% } %>
+        <% if (dispItem) { %><div class="notice" style="margin-top:6px">Order photo on file · <a href="/loads/evidence/<%= dispItem.id %>/photo" target="_blank">View photo</a></div><% } %>
+        <% if (isAdmin) { %><div style="margin-top:6px"><a class="btn small secondary" href="/loads?day=<%= fmtDate(l.load_date) %>">Edit order (regular screen)</a></div><% } %>
       </div>
     </div>
     <% } else { %>
     <div class="step current">
-      <div class="step-title"><span class="step-ic">1</span> <b>1단계 — 오더 등록</b></div>
-      <p class="notice">이 오더는 아직 등록이 끝나지 않았습니다 (주문 사진도, 컨테이너 번호도 없습니다). 위 “오더 등록” 칸에서 주문 사진을 올리면 이 단계가 확인됩니다.</p>
-      <a class="btn-big" href="#order-reg">오더 등록하러 가기</a>
+      <div class="step-title"><span class="step-ic">1</span> <b>Step 1 — Register Order</b></div>
+      <p class="notice">This order is not registered yet (no order photo, no container number). Upload the order photo in the “Register Order” box above and this step is confirmed.</p>
+      <a class="btn-big" href="#order-reg">Go to Register Order</a>
     </div>
     <% } %>
 
     <% if (s2state === 'done') { %>
-    <div class="step done"><span class="step-ic">✓</span> <b>2단계 — 엠티 리턴 체크</b>
-      <span class="notice">엠티 <b><%= l.empty_container %></b> 리턴 완료 — <%= fmtDate(em.load_date) %> <%= em.delivery || '' %> 로드<% if (em.returned_at) { %> · <%= new Date(em.returned_at).toLocaleString() %><% } %></span>
+    <div class="step done"><span class="step-ic">✓</span> <b>Step 2 — Empty Return Check</b>
+      <span class="notice">Empty <b><%= l.empty_container %></b> returned — <%= fmtDate(em.load_date) %> <%= em.delivery || '' %> load<% if (em.returned_at) { %> · <%= new Date(em.returned_at).toLocaleString() %><% } %></span>
     </div>
     <% } else if (s2state === 'skip') { %>
-    <div class="step skip"><span class="step-ic">✓</span> <b>2단계 — 엠티 리턴 체크</b>
+    <div class="step skip"><span class="step-ic">✓</span> <b>Step 2 — Empty Return Check</b>
       <% if (!l.empty_container) { %>
-      <span class="notice">이 오더에는 먼저 리턴할 엠티가 없습니다.</span>
+      <span class="notice">This order has no empty to return first.</span>
       <% } else { %>
-      <span class="notice">엠티 <b><%= l.empty_container %></b> — 이전 로드와 자동으로 연결되지 않았습니다. 아래 “엑스트라 엠티 리턴 추가”에서 제출해 주세요.</span>
+      <span class="notice">Empty <b><%= l.empty_container %></b> — was not linked to an earlier load automatically. Please submit it in the “+ Extra Empty Return” box below.</span>
       <% } %>
     </div>
     <% } else if (s2state === 'wait') { %>
-    <div class="step future"><span class="step-ic">2</span> <b>2단계 — 엠티 리턴 체크</b>
-      <span class="notice">엠티 <b><%= l.empty_container %></b>의 로드(<%= fmtDate(em.load_date) %>)가 아직 진행 중이라 리턴 체크는 그 다음입니다.</span>
+    <div class="step future"><span class="step-ic">2</span> <b>Step 2 — Empty Return Check</b>
+      <span class="notice">The load for empty <b><%= l.empty_container %></b> (<%= fmtDate(em.load_date) %>) is still in progress — the return check comes after that.</span>
     </div>
     <% } else if (s2state === 'locked') { %>
-    <div class="step future"><span class="step-ic">2</span> <b>2단계 — 엠티 리턴 체크</b>
-      <span class="notice">1단계(오더 등록)가 확인되면 열립니다.</span>
+    <div class="step future"><span class="step-ic">2</span> <b>Step 2 — Empty Return Check</b>
+      <span class="notice">Opens when Step 1 (Register Order) is confirmed.</span>
     </div>
     <% } else { %>
     <div class="step current">
-      <div class="step-title"><span class="step-ic">2</span> <b>2단계 — 엠티 리턴 체크</b></div>
-      <p class="notice">엠티 <b><%= l.empty_container %></b> (<%= fmtDate(em.load_date) %> <%= em.delivery || '' %> 로드) — 터미널에 반납했으면 아래 버튼 한 번이면 됩니다. 사진은 필요 없습니다.</p>
+      <div class="step-title"><span class="step-ic">2</span> <b>Step 2 — Empty Return Check</b></div>
+      <p class="notice">Empty <b><%= l.empty_container %></b> (<%= fmtDate(em.load_date) %> <%= em.delivery || '' %> load) — if you returned it to the terminal, one tap on the button below is enough. No photo needed.</p>
       <form method="POST" action="/loads/<%= em.id %>/empty-in">
-        <button class="btn-big" type="submit">엠티 리턴 체크</button>
+        <button class="btn-big" type="submit">Empty Return Check</button>
       </form>
     </div>
     <% } %>
 
     <% if (s3done) { %>
-    <div class="step done"><span class="step-ic">✓</span> <b>3단계 — 로드아웃</b>
-      <span class="notice"><% if (l.cargo_weight) { %><%= Math.round(Number(l.cargo_weight)).toLocaleString() %> lb<% if (l.size) { %> · <%= l.size %><% } %><% if (owHead.over) { %> · <b>O/W over</b><% } %> · <% } %>픽업 완료<% if (l.picked_at) { %> — <%= new Date(l.picked_at).toLocaleString() %><% } %></span>
+    <div class="step done"><span class="step-ic">✓</span> <b>Step 3 — Load-Out</b>
+      <span class="notice"><% if (l.cargo_weight) { %><%= Math.round(Number(l.cargo_weight)).toLocaleString() %> lb<% if (l.size) { %> · <%= l.size %><% } %><% if (owHead.over) { %> · <b>O/W over</b><% } %> · <% } %>Picked up<% if (l.picked_at) { %> — <%= new Date(l.picked_at).toLocaleString() %><% } %></span>
       <div class="step-fix">
-        <span class="notice">번호·무게·사이즈를 고치려면 다시 입력하고 저장하세요.</span>
+        <span class="notice">To fix the number, weight, or size, enter it again and save.</span>
         <form method="POST" action="/loads/<%= l.id %>/edit">
           <input type="hidden" name="load_date" value="<%= fmtDate(l.load_date) %>">
           <input type="hidden" name="appointment_time" value="<%= l.appointment ? fmtDateTimeLocal(l.appointment).slice(11, 16) : '' %>">
@@ -218,22 +218,22 @@
           <input type="hidden" name="status" value="<%= l.status %>">
           <div class="form-row" style="align-items:end">
             <div><label>Container #</label><input name="container_no" value="<%= l.container_no || '' %>"></div>
-            <div><label>Cargo weight (lb) — 티켓 보고 직접 입력</label><input name="cargo_weight" type="number" step="0.01" value="<%= l.cargo_weight || '' %>" placeholder="e.g. 49361"></div>
+            <div><label>Cargo weight (lb) — type it from the ticket</label><input name="cargo_weight" type="number" step="0.01" value="<%= l.cargo_weight || '' %>" placeholder="e.g. 49361"></div>
             <div><label>Container size</label><select name="size">
               <option value="" <%= !l.size ? 'selected' : '' %>>—</option>
               <% ['20','40','40RF'].forEach(function(sz){ %><option value="<%= sz %>" <%= String(l.size || '').toUpperCase() === sz ? 'selected' : '' %>><%= sz === '40RF' ? '40 Reefer' : sz + ' ft' %></option><% }) %>
               <% if (l.size && !['20','40','40RF'].includes(String(l.size).toUpperCase())) { %><option value="<%= l.size %>" selected><%= l.size %></option><% } %>
             </select></div>
-            <div><button class="btn small secondary" type="submit">저장</button></div>
+            <div><button class="btn small secondary" type="submit">Save</button></div>
           </div>
-          <span class="notice">Overweight는 입력한 무게로 자동 판정됩니다 (20ft 39,000 lb · 40ft 45,000 lb · 40 Reefer 44,000 lb).</span>
+          <span class="notice">Overweight is figured automatically from the weight you enter (20ft 39,000 lb · 40ft 45,000 lb · 40 Reefer 44,000 lb).</span>
         </form>
       </div>
     </div>
     <% } else if (s2passed && s1done) { %>
     <div class="step current">
-      <div class="step-title"><span class="step-ic">3</span> <b>3단계 — 로드아웃</b></div>
-      <p class="notice">컨테이너 번호가 맞는지 확인하고, 무게와 사이즈를 티켓 보고 직접 입력하세요. 잘못 넣었으면 “다시입력”으로 지우고 새로 쓰면 됩니다.</p>
+      <div class="step-title"><span class="step-ic">3</span> <b>Step 3 — Load-Out</b></div>
+      <p class="notice">Check that the container number is right, and type the weight and size from the ticket. If you entered it wrong, clear it with “Clear” and type it again.</p>
       <form method="POST" action="/loads/<%= l.id %>/edit">
         <input type="hidden" name="load_date" value="<%= fmtDate(l.load_date) %>">
         <input type="hidden" name="appointment_time" value="<%= l.appointment ? fmtDateTimeLocal(l.appointment).slice(11, 16) : '' %>">
@@ -256,41 +256,41 @@
         <input type="hidden" name="miles" value="<%= l.miles || 0 %>">
         <% if (isAdmin) { %><input type="hidden" name="yard_fee" value="<%= l.yard_fee || 0 %>"><% } %>
         <input type="hidden" name="status" value="<%= l.status %>">
-        <div><label>Container # — 눈으로 확인하세요</label><input name="container_no" value="<%= l.container_no || '' %>" style="font-size:18px;font-weight:700"></div>
-        <div><label>Cargo weight (lb) — 티켓 보고 직접 입력</label><input name="cargo_weight" type="number" step="0.01" value="<%= l.cargo_weight || '' %>" placeholder="e.g. 49361"></div>
+        <div><label>Container # — check it with your eyes</label><input name="container_no" value="<%= l.container_no || '' %>" style="font-size:18px;font-weight:700"></div>
+        <div><label>Cargo weight (lb) — type it from the ticket</label><input name="cargo_weight" type="number" step="0.01" value="<%= l.cargo_weight || '' %>" placeholder="e.g. 49361"></div>
         <div><label>Container size</label><select name="size">
           <option value="" <%= !l.size ? 'selected' : '' %>>—</option>
           <% ['20','40','40RF'].forEach(function(sz){ %><option value="<%= sz %>" <%= String(l.size || '').toUpperCase() === sz ? 'selected' : '' %>><%= sz === '40RF' ? '40 Reefer' : sz + ' ft' %></option><% }) %>
           <% if (l.size && !['20','40','40RF'].includes(String(l.size).toUpperCase())) { %><option value="<%= l.size %>" selected><%= l.size %></option><% } %>
         </select></div>
         <div style="margin-top:8px">
-          <button class="btn secondary" type="reset">다시입력</button>
-          <button class="btn" type="submit">저장</button>
+          <button class="btn secondary" type="reset">Clear</button>
+          <button class="btn" type="submit">Save</button>
         </div>
-        <span class="notice">Overweight는 입력한 무게로 자동 판정됩니다 (20ft 39,000 lb · 40ft 45,000 lb · 40 Reefer 44,000 lb).</span>
+        <span class="notice">Overweight is figured automatically from the weight you enter (20ft 39,000 lb · 40ft 45,000 lb · 40 Reefer 44,000 lb).</span>
       </form>
       <form method="POST" action="/loads/<%= l.id %>/load-out" style="margin-top:10px">
-        <button class="btn-big" type="submit">로드아웃 확인</button>
-        <span class="notice">값을 저장한 뒤 이 버튼을 누르면 픽업이 확인됩니다 — 사진은 필요 없습니다.</span>
+        <button class="btn-big" type="submit">Confirm Load-Out</button>
+        <span class="notice">After you save the values, tap this button to confirm pickup — no photo needed.</span>
       </form>
     </div>
     <% } else { %>
-    <div class="step future"><span class="step-ic">3</span> <b>3단계 — 로드아웃</b>
-      <span class="notice">앞 단계가 확인되면 열립니다. 픽업할 때 컨테이너 번호를 확인하고 무게·사이즈를 입력하는 단계입니다.</span>
+    <div class="step future"><span class="step-ic">3</span> <b>Step 3 — Load-Out</b>
+      <span class="notice">Opens when the earlier steps are confirmed. At pickup, you check the container number and enter the weight and size here.</span>
     </div>
     <% } %>
 
     <% if (s4done) { %>
-    <div class="step done"><span class="step-ic">✓</span> <b>4단계 — POD 등록</b>
-      <span class="notice">POD 등록 완료<% if (podItem) { %> · <%= new Date(podItem.created_at).toLocaleString() %><% } %> — 배송 섹션에서 확인됩니다.</span>
+    <div class="step done"><span class="step-ic">✓</span> <b>Step 4 — POD</b>
+      <span class="notice">POD done<% if (podItem) { %> · <%= new Date(podItem.created_at).toLocaleString() %><% } %> — see the Delivery section.</span>
     </div>
     <% } else { %>
-    <div class="step future"><span class="step-ic">4</span> <b>4단계 — POD 등록</b>
-      <span class="notice">POD는 아래 배송 · POD 섹션에서 등록합니다.</span>
+    <div class="step future"><span class="step-ic">4</span> <b>Step 4 — POD</b>
+      <span class="notice">Register the POD in the Delivery · POD section below.</span>
     </div>
     <% } %>
     <% if (l.progress === 'delivered' && !l.yard_drop) { %>
-    <p class="notice" style="margin-top:10px">이 로드의 엠티 리턴은 아래 “엑스트라 엠티 리턴 추가” 칸에서 체크하세요.</p>
+    <p class="notice" style="margin-top:10px">Check this load's empty return in the “+ Extra Empty Return” box below.</p>
     <% } %>
 
     <div class="step"><span class="step-ic">$</span> <b>Settlement amount — <%= money(loadTotal(l)) %></b> <span class="notice">The owner approves and confirms at the end.</span>
@@ -311,24 +311,24 @@
   <% }) %>
 
   <div class="add-box">
-    <h3 style="margin-top:0">+ 엑스트라 엠티 리턴 추가</h3>
+    <h3 style="margin-top:0">+ Extra Empty Return</h3>
     <% if (extraReturns.length) { %>
-    <p class="notice">아직 리턴이 안 된 내 엠티 — 반납했으면 버튼 한 번이면 됩니다. 사진은 필요 없습니다.</p>
+    <p class="notice">Your empties that are not returned yet — if you returned one, one tap is enough. No photo needed.</p>
     <% extraReturns.forEach(function(l){ %>
     <div class="mini-row">
       <b><%= fmtDate(l.load_date) %></b> · <%= l.container_no || '—' %> · <%= l.delivery || '?' %>
       <form class="inline" method="POST" action="/loads/<%= l.id %>/empty-in" style="margin-left:8px">
-        <button class="btn small" type="submit">엠티 리턴 체크</button>
+        <button class="btn small" type="submit">Empty Return Check</button>
       </form>
       <% if (!l.yard_drop) { %>
       <form class="inline" method="POST" action="/loads/<%= l.id %>/yard-drop" style="margin-left:4px">
-        <button class="btn small secondary" type="submit">야드에 내려놓기</button>
+        <button class="btn small secondary" type="submit">Drop at Yard</button>
       </form>
       <% } %>
     </div>
     <% }) %>
     <% } %>
-    <p class="notice" style="margin-top:10px"><b>다른 기사 엠티 / 야드 픽업</b> — 남의 엠티를 리턴하면 +$60, 남의 로드를 빼오면 +$75. 이건 터미널 티켓 사진이 있어야 하고, 사장님 승인 뒤에 지급됩니다.</p>
+    <p class="notice" style="margin-top:10px"><b>Another driver's empty / yard pickup</b> — Return another driver's empty for +$60, or pull their load out for +$75. A terminal ticket photo is required, and it is paid after the owner approves it.</p>
     <form method="post" action="/loads/prepulls" enctype="multipart/form-data">
       <input type="hidden" name="work_date" value="<%= day %>">
       <input type="hidden" name="return_to" value="day">
@@ -362,8 +362,8 @@
   </div>
 
   <div class="add-box">
-    <h3 style="margin-top:0">+ 엑스트라 로드 추가</h3>
-    <p class="notice">오늘 오더카드가 안 올라와 있는데 일이 생겼으면, 컨테이너 번호를 직접 넣어서 바로 추가하세요. 야드에 이미 들어와 있던 로드를 끌고 나가는 일이면 종류를 “야드 드라이브”로 고르세요. 금액은 차트 기본값으로 들어가고, 자세한 건 기존 수정 화면에서 맞추면 됩니다.</p>
+    <h3 style="margin-top:0">+ Extra Load</h3>
+    <p class="notice">If a job came up today but no order card was posted, type the container number and add it right here. If you are pulling a load that was already sitting in the yard, choose “Yard Drive” as the type. The amount starts at the chart default; fix the details later on the regular edit screen.</p>
     <form method="post" action="/loads">
       <input type="hidden" name="load_date" value="<%= day %>">
       <input type="hidden" name="return_to" value="day">
@@ -371,37 +371,37 @@
       <div class="form-row">
         <div><label>Load container #</label><input name="container_no" placeholder="e.g. MSKU3613700"></div>
         <div><label>Delivery city</label><input name="delivery" placeholder="e.g. Dalton"></div>
-        <div><label>종류</label><select name="job_type">
-          <option value="standard">일반 — 터미널에서 로드아웃</option>
-          <option value="in_out_load">야드 드라이브 — 야드에 있던 로드</option>
+        <div><label>Type</label><select name="job_type">
+          <option value="standard">Regular — load out at the terminal</option>
+          <option value="in_out_load">Yard Drive — a load that was in the yard</option>
           <option value="in_out_empty">Load in · Empty out</option>
         </select></div>
-        <div><label>Empty container # (먼저 리턴할 엠티)</label><input name="empty_container" placeholder="e.g. ZCSU6846803"></div>
+        <div><label>Empty container # (empty to return first)</label><input name="empty_container" placeholder="e.g. ZCSU6846803"></div>
         <div><label>Load PIN</label><input name="load_pin"></div>
         <div><label>Empty PIN</label><input name="empty_pin"></div>
         <div><label>BOL / Ref</label><input name="bol_ref"></div>
       </div>
-      <div><label>Notes (주소 · 약속 시간)</label><input name="notes" placeholder="Company, street address, appointment"></div>
-      <div style="margin-top:8px"><button class="btn" type="submit">엑스트라 로드 추가</button></div>
+      <div><label>Notes (address · appointment time)</label><input name="notes" placeholder="Company, street address, appointment"></div>
+      <div style="margin-top:8px"><button class="btn" type="submit">Add Extra Load</button></div>
     </form>
   </div>
 </div>
 
-<!-- ================= 배송 · POD ================= -->
+<!-- ================= Delivery · POD ================= -->
 <div class="section-box">
-  <div class="section-head">배송 · POD — Delivery</div>
-  <p class="notice section-sub">배송지에서 받은 서명된 POD를 올리는 곳입니다. POD가 올라가면 그 로드의 일이 완료되고, 아래 정산에 잡힙니다. <b>연분홍 줄이 POD를 기다리는 로드</b>, <b>초록 줄이 오늘 끝낸 로드</b>입니다.</p>
+  <div class="section-head">Delivery · POD</div>
+  <p class="notice section-sub">Upload the signed POD from the delivery here. Once it is up, that load is finished and counts in the settlement below. <b>Pink rows are loads waiting for a POD</b>, <b>green rows are loads finished today</b>.</p>
   <% if (!podList.length && !deliveredToday.length) { %>
-  <p class="notice" style="margin-top:12px">오늘 POD를 기다리는 로드도, 오늘 끝낸 로드도 없습니다.</p>
+  <p class="notice" style="margin-top:12px">No loads are waiting for a POD, and none were finished today.</p>
   <% } %>
   <% podList.forEach(function(l){ %>
   <div class="pod-row pending">
     <b><%= fmtDate(l.load_date) %></b> · <%= l.container_no || '—' %> → <%= l.delivery || '?' %>
-    <span class="notice">— POD를 올리면 배송이 완료됩니다.</span>
+    <span class="notice">— upload the POD to finish this delivery.</span>
     <form method="POST" action="/loads/<%= l.id %>/evidence" enctype="multipart/form-data" style="margin-top:8px">
       <input type="hidden" name="stage" value="pod">
-      <div><label>POD 사진</label><input type="file" name="photo" accept="image/*" required></div>
-      <button class="btn-big" type="submit">POD 등록</button>
+      <div><label>POD photo</label><input type="file" name="photo" accept="image/*" required></div>
+      <button class="btn-big" type="submit">Register POD</button>
     </form>
   </div>
   <% }) %>
@@ -410,44 +410,44 @@
        var pItem = dev ? (dev.items.filter(function(it){ return it.stage === 'pod'; }).slice(-1)[0] || null) : null;
   %>
   <div class="pod-row done">
-    <span class="step-ic" style="color:#1a7f37;font-weight:700">✓</span> <b><%= fmtDate(l.load_date) %></b> · <%= l.container_no || '—' %> → <%= l.delivery || '?' %> · <b>POD 등록 완료</b>
-    <% if (pItem) { %> · <%= new Date(pItem.created_at).toLocaleString() %> · <a href="/loads/evidence/<%= pItem.id %>/photo" target="_blank">사진 보기</a><% } %>
+    <span class="step-ic" style="color:#1a7f37;font-weight:700">✓</span> <b><%= fmtDate(l.load_date) %></b> · <%= l.container_no || '—' %> → <%= l.delivery || '?' %> · <b>POD done</b>
+    <% if (pItem) { %> · <%= new Date(pItem.created_at).toLocaleString() %> · <a href="/loads/evidence/<%= pItem.id %>/photo" target="_blank">View photo</a><% } %>
   </div>
   <% }) %>
 </div>
 
-<!-- ================= 데일리 정산 ================= -->
+<!-- ================= Daily settlement ================= -->
 <div class="section-box">
-  <div class="section-head">데일리 정산 — Daily settlement</div>
-  <p class="notice section-sub">오늘 이 화면에 잡힌 일을 한 줄씩 모았습니다. 프리풀은 별도 항목으로만 적고, 승인된 것만 합계에 넣습니다.</p>
+  <div class="section-head">Daily Settlement</div>
+  <p class="notice section-sub">All of today's work from this screen, one line per job. Prepulls are listed separately, and only approved ones are counted in the total.</p>
 
-  <div class="settle-group">카드 금액</div>
-  <% if (!loads.length) { %><p class="notice">오늘 카드가 없습니다.</p><% } %>
+  <div class="settle-group">Card Amounts</div>
+  <% if (!loads.length) { %><p class="notice">No cards today.</p><% } %>
   <% loads.forEach(function(l){ %>
   <div class="settle-line"><span><%= l.container_no || '—' %> → <%= l.delivery || '?' %></span><b><%= money(loadTotal(l)) %></b></div>
   <div class="settle-comp">Rate <%= money(l.rate) %> · Return <%= money(l.return_fee) %> · Prepull <%= money(l.prepull) %> · Reefer <%= money(l.reefer) %> · Detention <%= money(l.detention) %><% if (l.detention_status === 'pending') { %> (pending)<% } %> · Overweight <%= money(l.overweight) %> · FSC <%= money(l.fsc) %><% if (Number(l.yard_fee)) { %> · Yard <%= money(l.yard_fee) %><% } %></div>
   <% }) %>
-  <div class="settle-sub"><span>카드 합계</span><b><%= money(dayTotal) %></b></div>
-  <p class="notice">완료된 카드 <%= money(doneTotal) %> · 진행 중 <%= money(movingTotal) %></p>
+  <div class="settle-sub"><span>Cards Total</span><b><%= money(dayTotal) %></b></div>
+  <p class="notice">Finished cards <%= money(doneTotal) %> · Still in progress <%= money(movingTotal) %></p>
 
   <% if (returnLines.length) { %>
-  <div class="settle-group">엠티 리턴 — 오늘 리턴한 이전 로드</div>
+  <div class="settle-group">Empty Returns — earlier loads returned today</div>
   <% returnLines.forEach(function(x){ %>
-  <div class="settle-line"><span><%= x.load.container_no || '—' %> · <%= fmtDate(x.load.load_date) %> 로드</span><b><%= x.hasPieces ? money(x.amount) : '정산에서 확정' %></b></div>
+  <div class="settle-line"><span><%= x.load.container_no || '—' %> · <%= fmtDate(x.load.load_date) %> load</span><b><%= x.hasPieces ? money(x.amount) : 'Set in weekly settlement' %></b></div>
   <% }) %>
-  <div class="settle-sub"><span>엠티 리턴 합계</span><b><%= money(returnTotal) %></b></div>
+  <div class="settle-sub"><span>Empty Returns Total</span><b><%= money(returnTotal) %></b></div>
   <% } %>
 
   <% if (myPrepulls.length) { %>
-  <div class="settle-group">프리풀 (별도)</div>
+  <div class="settle-group">Prepulls (separate)</div>
   <% myPrepulls.forEach(function(p){ %>
-  <div class="settle-line"><span><%= p.kind === 'load_out' ? '로드아웃' : '엠티 리턴' %> · <%= p.container_no %><% if (p.from_yard) { %> · 야드에서<% } %></span><b><%= money(p.amount) %> · <%= p.status === 'approved' ? '승인됨' : (p.status === 'rejected' ? '거절됨' : '승인 대기') %></b></div>
+  <div class="settle-line"><span><%= p.kind === 'load_out' ? 'Load out' : 'Empty return' %> · <%= p.container_no %><% if (p.from_yard) { %> · from yard<% } %></span><b><%= money(p.amount) %> · <%= p.status === 'approved' ? 'Approved' : (p.status === 'rejected' ? 'Rejected' : 'Waiting for approval') %></b></div>
   <% }) %>
-  <div class="settle-sub"><span>승인된 프리풀 합계 (별도)</span><b><%= money(approvedPrepull) %></b></div>
+  <div class="settle-sub"><span>Approved Prepulls Total (separate)</span><b><%= money(approvedPrepull) %></b></div>
   <% } %>
 
-  <div class="settle-grand"><span>종합 합계</span><b><%= money(grandTotal) %></b></div>
-  <p class="notice" style="margin-top:8px">이 합계는 오늘 이 화면에 잡힌 일 기준입니다. 실제 지급액은 주간 정산에서 확정됩니다.</p>
+  <div class="settle-grand"><span>Total</span><b><%= money(grandTotal) %></b></div>
+  <p class="notice" style="margin-top:8px">This total covers the work shown on this screen today. Your actual pay is set in the weekly settlement.</p>
 </div>
 
 <%- include('partials/footer') %>

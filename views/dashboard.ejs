@@ -140,7 +140,7 @@
         <h2>Pending Loads</h2>
         <% if (!pendingDelivery.length) { %><p class="notice">No loads on the way to delivery.</p><% } else { %>
         <div class="table-wrap"><table>
-          <tr><th>Date</th><th>Driver</th><th>Container</th><th>Pickup → Delivery</th><th>Amount (전반)</th></tr>
+          <tr><th>Date</th><th>Driver</th><th>Container</th><th>Pickup → Delivery</th><th>Amount (first half)</th></tr>
           <% pendingDelivery.forEach(function (x) { var l = x.load; %>
           <tr>
             <td><%= fmtDate(l.load_date) %></td>
@@ -185,7 +185,7 @@
        // behind a 더보기 control (the waived-more pattern below),
        // one click to review — never deleted. %>
     <% if (typeof settledHistory !== 'undefined' && settledHistory.length) { %>
-    <p style="margin-top:8px"><button type="button" class="btn small secondary" id="settled-more-btn">더보기 — 이전 주 보기 (결재됨 <%= settledHistory.length %>건)</button></p>
+    <p style="margin-top:8px"><button type="button" class="btn small secondary" id="settled-more-btn">Show more — previous weeks (<%= settledHistory.length %> settled)</button></p>
     <div id="settled-more-box" style="display:none">
     <div class="table-wrap"><table class="ev-compact">
       <colgroup><col style="width:12%"><col style="width:10%"><col style="width:14%"><col style="width:13%"><col style="width:11%"><col style="width:6%"><col style="width:5%"><col style="width:6%"><col style="width:23%"></colgroup>
@@ -201,14 +201,14 @@
         <td style="text-align:center"><%= x.checks.load_out === 'have' ? '✓' : '' %></td>
         <td style="text-align:center"><%= x.checks.pod === 'have' ? '✓' : '' %></td>
         <td style="text-align:center"><%= x.checks.empty_in === 'have' ? '✓' : '' %></td>
-        <td class="cfm-cell"><span class="badge">결재됨</span>
+        <td class="cfm-cell"><span class="badge">Settled</span>
           <button type="button" class="btn small cfm-edit" data-edit-open="<%= l.id %>" data-edit-container="<%= l.container_no || '' %>">EDIT</button></td>
       </tr>
       <% }) %>
       </tbody>
     </table></div>
     </div>
-    <script>(function(){var btn=document.getElementById('settled-more-btn');var box=document.getElementById('settled-more-box');if(!btn||!box)return;btn.addEventListener('click',function(){var open=box.style.display!=='none';box.style.display=open?'none':'';btn.textContent=open?'더보기 — 이전 주 보기 (결재됨 <%= settledHistory.length %>건)':'접기 — 이전 주 숨기기';});})();</script>
+    <script>(function(){var btn=document.getElementById('settled-more-btn');var box=document.getElementById('settled-more-box');if(!btn||!box)return;btn.addEventListener('click',function(){var open=box.style.display!=='none';box.style.display=open?'none':'';btn.textContent=open?'Show more — previous weeks (<%= settledHistory.length %> settled)':'Hide — previous weeks';});})();</script>
     <% } %>
       </section>
 
@@ -216,15 +216,15 @@
         <h2>Pending Empty</h2>
         <% if (!pendingReturns.length) { %><p class="notice">No empty returns waiting.</p><% } else { %>
         <div class="table-wrap"><table>
-          <tr><th>Driver</th><th>Container</th><th>Delivery → Terminal</th><th>Delivered</th><th>Waiting</th><th>Amount (후반)</th></tr>
+          <tr><th>Driver</th><th>Container</th><th>Delivery → Terminal</th><th>Delivered</th><th>Waiting</th><th>Amount (second half)</th></tr>
           <% pendingReturns.forEach(function (x) { var l = x.load; %>
           <tr>
             <td><%= x.driver_name %></td>
             <td><button type="button" class="ctn-link" data-view-open="<%= l.id %>" data-view-label="<%= l.container_no || ('Load ' + l.id) %>"><%= l.container_no || '—' %></button></td>
-            <td><%= x.city || x.company || '' %> → Terminal<% if (l.yard_drop) { %> (야드 대기)<% } %></td>
+            <td><%= x.city || x.company || '' %> → Terminal<% if (l.yard_drop) { %> (waiting at yard)<% } %></td>
             <td><%= x.deliveredISO %></td>
-            <td class="<%= x.waitDays > 3 ? 'length-late' : '' %>"><% if (x.waitDays <= 0) { %>오늘<% } else { %><%= x.waitDays %>일째<% } %><% if (x.waitDays >= 3) { %> <span class="badge flag">지연</span><% } %></td>
-            <td class="num"><% if (x.leg2 === null) { %><span class="badge">전액 지급됨</span><% } else { %><%= money(x.leg2) %><% } %></td>
+            <td class="<%= x.waitDays > 3 ? 'length-late' : '' %>"><% if (x.waitDays <= 0) { %>Today<% } else { %>Day <%= x.waitDays %><% } %><% if (x.waitDays >= 3) { %> <span class="badge flag">Late</span><% } %></td>
+            <td class="num"><% if (x.leg2 === null) { %><span class="badge">Paid in full</span><% } else { %><%= money(x.leg2) %><% } %></td>
           </tr>
           <% }) %>
         </table></div>
@@ -433,7 +433,7 @@
        at natural breaks (spaces, hyphens); driver names never
        break mid-word.
        Dec 8, 2026: Eric reported the scrolled-off CFM buttons as
-       clipped ("버튼 자리가 짤린 것") — the min-width is removed
+       clipped ("the button spot is cut off") — the min-width is removed
        again; instead the colgroups are tightened, place cells
        ellipsis-truncate (full text on hover via title), and the
        CFM buttons wrap two-per-row inside their cell, so every
