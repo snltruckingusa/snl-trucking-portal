@@ -1,19 +1,40 @@
-// Driver Day-Flow (Eric's redesign, approved 2026-12-28).
+// Driver Day-Flow (Eric's redesign, approved 2026-12-28; v3 flow,
+// 2026-12-29 — Eric's final spec after using v1/v2 himself).
 //
-// The driver's day as a stack of WORK CARDS — one card per load, each
-// walking the same 4 steps in the day's own order:
-//   1. 오더카드        — the order card itself (admin created it from
-//                        the dispatch order; the driver never types it)
-//   2. 엠티 리턴 체크  — the morning empty return: ONE button, no
-//                        photo (2026-12-24 rule), pressed on the
-//                        earlier load this empty belongs to
-//   3. 로드아웃        — typed cargo weight + size (O/W judged
-//                        automatically), then the pickup tap
-//   4. POD 등록        — the POD photo, the only delivery gate
-// Below the cards: "+ 엠티 리턴 추가" (outstanding own returns as
-// one-button rows + the cross-driver prepull form) and "+ 로드 추가"
-// (a compact add that posts to the existing POST /loads), and the
-// day's 총 완료 금액 summing every card.
+// The page is grouped the way the work is grouped (Eric, 2026-12-29):
+//   터미널 일 (terminal block) — the work cards' stages 1–3 plus the
+//     extra boxes, all terminal work in one connected block:
+//       1. 오더 등록    — the order registration: the dispatch photo
+//                         filed at creation (POST /loads/ocr →
+//                         POST /loads), or the office-registered
+//                         container number. Done = photo on file or
+//                         container registered.
+//       2. 엠티 리턴    — yesterday's / the matched earlier load's
+//                         empty return: ONE button (check only, no
+//                         photo — 2026-12-24 rule), pressed on the
+//                         earlier load. Active only after stage 1.
+//       3. 로드아웃     — check + container-number confirm + typed
+//                         weight/size (values saved via the existing
+//                         POST /loads/:id/edit, which also re-judges
+//                         the O/W fee; the confirm tap is the
+//                         existing POST /loads/:id/load-out).
+//                         Active only after stage 2 is done/passed.
+//     + 엑스트라 엠티 리턴 추가 (own outstanding returns as one-button
+//       rows + the cross-driver prepull form, unchanged)
+//     + 엑스트라 로드 추가 (compact add → existing POST /loads;
+//       job_type carries the yard-drive choice)
+//   배송 · POD (delivery section) — every load waiting on its POD
+//     (today's picked + earlier days' picked) with the POD upload
+//     inline, and today's completed PODs as green rows. The POD
+//     photo remains the only delivery gate.
+//   데일리 정산 (daily settlement) — the day's money ITEMIZED, one
+//     line per item, every number from the existing code paths:
+//     card lines are loadTotal() (the numbers the old 총 완료 금액
+//     bar summed), extra-return lines are the return-day pieces
+//     (closing half + empty-return piece) of the existing
+//     transaction split, prepull lines are the prepull rows
+//     themselves, listed separately and counted only when approved
+//     (settled rule — never folded into load money).
 //
 // This router is READ-ONLY: every action on the page posts to an
 // existing /loads endpoint, so no money rule, state or sync path is
@@ -26,6 +47,8 @@ const {
   requireLogin, scopedDriverId, isAdmin, fmtDate, toISODate, addDays, loadTotal,
 } = require('../lib/helpers');
 const { splitDeliveryLine } = require('../lib/dispatch');
+const { splitLoadTransactions, transactionTotal } = require('../lib/transactions');
+const { TXN_SYNC_START } = require('../lib/transactions-sync');
 
 const router = express.Router();
 
@@ -132,6 +155,34 @@ router.get('/', requireLogin, async (req, res) => {
     const outstanding = out.rows;
     const outEvidence = await evidenceSummary(outstanding.map((l) => l.id));
 
+    // Earlier loads whose empty came back TODAY — their return-day
+    // pieces are money items of this day (settlement lines below).
+    // Includes returns pressed as a card's Step 2 and returns filed
+    // from the extra box; both land on the same empty-in endpoint.
+    const rt = await query(
+      `SELECT * FROM loads WHERE driver_id = $1 AND load_date < $2 AND returned_on = $2
+       ORDER BY load_date ASC, id ASC`,
+      [driverId, day]
+    );
+    const returnedToday = rt.rows;
+
+    // Loads whose POD landed today — the green, completed rows of
+    // the delivery section.
+    const dt = await query(
+      `SELECT * FROM loads WHERE driver_id = $1 AND delivered_on = $2
+         AND progress IN ('delivered', 'returned')
+       ORDER BY load_date ASC, id ASC`,
+      [driverId, day]
+    );
+    const deliveredToday = dt.rows;
+    const doneEvidence = await evidenceSummary(deliveredToday.map((l) => l.id));
+
+    // POD waiting list: earlier days' picked loads and today's,
+    // oldest first — one delivery section for all of them.
+    const podList = [...outstanding, ...loads]
+      .filter((l) => l.progress === 'picked')
+      .sort((a, b) => (new Date(a.load_date) - new Date(b.load_date)) || (a.id - b.id));
+
     // This driver's prepulls filed for this day (shown under
     // + 엠티 리턴 추가 with their approval state).
     const pp = await query(
@@ -150,6 +201,30 @@ router.get('/', requireLogin, async (req, res) => {
     dayTotal = Math.round(dayTotal * 100) / 100;
     doneTotal = Math.round(doneTotal * 100) / 100;
 
+    // 데일리 정산 (itemized): card lines are loadTotal() above; the
+    // extra-return lines are the return-day pieces (closing half +
+    // empty-return piece) of the existing transaction split for each
+    // earlier load returned today — the same components the sync
+    // layer writes, computed here read-only for display. A load the
+    // split cannot describe (delivered before the transaction era)
+    // yields no pieces: its line is shown without an amount and
+    // contributes 0 here; its money is settled in its own week.
+    const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+    const returnLines = returnedToday.map((l) => {
+      const txns = splitLoadTransactions(l, { eraStart: TXN_SYNC_START });
+      const pieces = txns.filter((t) => t.type === 'closing' || t.type === 'empty_return');
+      return {
+        load: l,
+        amount: r2(pieces.reduce((s, t) => s + transactionTotal(t), 0)),
+        hasPieces: pieces.length > 0,
+      };
+    });
+    const returnTotal = r2(returnLines.reduce((s, x) => s + (x.hasPieces ? x.amount : 0), 0));
+    let approvedPrepull = 0;
+    for (const p of pp.rows) if (p.status === 'approved') approvedPrepull += Number(p.amount) || 0;
+    approvedPrepull = r2(approvedPrepull);
+    const grandTotal = r2(dayTotal + returnTotal + approvedPrepull);
+
     res.render('day', {
       title: 'Today — Day Flow',
       driver, drivers, day, prevDay, nextDay,
@@ -162,6 +237,8 @@ router.get('/', requireLogin, async (req, res) => {
       dayLabel: fmtDate(d),
       loads, evidence, emptyMatch,
       outstanding, outEvidence,
+      podList, deliveredToday, doneEvidence,
+      returnLines, returnTotal, approvedPrepull, grandTotal,
       myPrepulls: pp.rows,
       dayTotal, doneTotal, movingTotal: Math.round((dayTotal - doneTotal) * 100) / 100,
       isAdmin: isAdmin(req), scopedDriverId: scope,
