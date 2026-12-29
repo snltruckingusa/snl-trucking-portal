@@ -1,0 +1,75 @@
+<style>
+  /* Shared WALLET grammar styles (overhaul, Eric, 2026-12-29) — the
+     same classes views/day.ejs carries inline (kept there untouched
+     so /day cannot regress); new pages include this partial instead
+     of growing their own copies. Grammar: box = one group · PINK =
+     not done · GREEN = done · bars fold open on tap. */
+  .section-box { border:2px solid #12222f; border-radius:14px; padding:14px; margin-top:22px; background:#fff; }
+  .section-head { background:#12222f; color:#fff; font-weight:800; font-size:17px; border-radius:9px; padding:9px 12px; }
+  .section-sub { margin:8px 2px 0; }
+  .btn-big { display:block; width:100%; padding:18px 16px; font-size:19px; font-weight:800;
+    border-radius:12px; text-align:center; margin-top:10px; background:#e06a12; color:#fff; border:none; cursor:pointer; }
+  .btn-big:hover { background:#c85a0e; }
+  a.btn-big { text-decoration:none; box-sizing:border-box; }
+  .settle-line { display:flex; justify-content:space-between; gap:10px; border-top:1px solid #e5e7eb; padding:7px 2px 0; }
+  .settle-comp { font-size:12px; color:#5a6a76; padding:0 2px 7px; }
+  .settle-sub { display:flex; justify-content:space-between; font-weight:700; border-top:2px solid #12222f; padding:8px 2px; margin-top:6px; }
+  .settle-grand { display:flex; justify-content:space-between; align-items:baseline; background:#12222f; color:#fff; border-radius:12px; padding:14px 16px; margin-top:18px; font-size:17px; font-weight:800; }
+  .settle-grand b { color:#e06a12; font-size:26px; }
+
+  /* ---- Wallet bars ---- */
+  .w-bar { border:1.5px solid #d5dce3; border-radius:12px; margin-top:12px; background:#fff; overflow:hidden; }
+  .w-head { display:flex; align-items:center; gap:10px; padding:13px 14px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .w-num { width:26px; height:26px; border-radius:50%; flex:0 0 26px; display:flex; align-items:center; justify-content:center;
+    font-size:14px; font-weight:800; background:#8fa3af; color:#fff; }
+  .w-title { font-weight:700; font-size:16px; }
+  .w-hint { margin-left:auto; font-size:12px; color:#5a6d7a; text-align:right; line-height:1.35; }
+  .w-chev { color:#8fa3af; font-size:14px; transition:transform .35s ease; flex:0 0 auto; }
+  .w-bar.open .w-chev { transform:rotate(90deg); }
+  .w-body { max-height:0; overflow:hidden; transition:max-height .5s ease; }
+  .w-bar.open .w-body { max-height:1800px; }
+  .w-inner { padding:4px 14px 14px; display:flex; flex-direction:column; gap:14px; }
+  .w-bar.done { background:#e7f6ec; border-color:#4caf7d; }
+  .w-bar.done .w-num { background:#2e9e57; }
+  .w-bar.done .w-title { color:#1e5c36; }
+  .w-bar.done .w-hint { color:#4c7a5c; }
+  .w-bar.done.open { background:#fff; }
+  .w-bar.done.open .w-head { background:#e7f6ec; }
+  .w-bar.current { background:#fdecec; border-color:#e08a8a; }
+  .w-bar.current .w-num { background:#e06a12; }
+  .w-bar.current .w-title { color:#7a2e1d; }
+  .w-bar.current .w-hint { color:#a05a4a; }
+  .w-bar.current.open { background:#fff; }
+  .w-bar.current.open .w-head { background:#fdecec; }
+  .w-bar.wait { background:#f2f5f7; border-color:#d5dce3; color:#54656f; }
+  .w-bar.extra { background:#f6f8fa; border:1.5px dashed #b9c4cf; }
+  .w-bar.extra .w-title { color:#33505f; font-weight:600; font-size:15px; }
+  .w-bar.extra.open { background:#fff; }
+  .w-plus { color:#e06a12; font-weight:800; font-size:18px; flex:0 0 auto; }
+  .w-block-label { font-size:11px; font-weight:800; letter-spacing:1.1px; color:#e06a12; text-transform:uppercase; margin-bottom:7px; }
+  .w-actions { display:flex; justify-content:flex-end; align-items:center; gap:8px; flex-wrap:wrap; }
+  .w-btn { border-radius:9px; font-size:14px; font-weight:700; padding:10px 16px; border:1px solid #c9d4dc; background:#fff; color:#33505f; cursor:pointer; }
+  .w-btn.cancel { color:#b03a2e; border-color:#ecc5c0; }
+  .w-btn.confirm { background:#e06a12; border-color:#e06a12; color:#fff; padding:12px 24px; font-size:15px; }
+  a.w-btn { text-decoration:none; display:inline-block; }
+
+  /* ---- Home: Not Done rows — every row is a pink LINK ---- */
+  .nd-row { display:flex; align-items:center; gap:10px; border:1.5px solid #e08a8a; background:#fdecec;
+    border-radius:10px; padding:11px 12px; margin-top:10px; text-decoration:none; color:#7a2e1d; }
+  .nd-row .nd-what { font-weight:700; font-size:15px; }
+  .nd-row .nd-detail { font-size:12px; color:#a05a4a; }
+  .nd-row .nd-go { margin-left:auto; color:#e06a12; font-weight:800; flex:0 0 auto; }
+  .nd-clear { border:1.5px solid #4caf7d; background:#e7f6ec; color:#1e5c36; border-radius:10px;
+    padding:11px 12px; margin-top:10px; font-weight:700; }
+
+  /* ---- Home: calendar box ---- */
+  .cal-grid { width:100%; border-collapse:collapse; table-layout:fixed; margin-top:10px; }
+  .cal-grid th { font-size:11px; color:#5a6d7a; padding:4px 0; }
+  .cal-grid td { border:1px solid #e5e7eb; height:44px; vertical-align:top; padding:3px 4px; font-size:13px; }
+  .cal-grid td.out { opacity:.4; }
+  .cal-grid td.today { background:#fdecec; border-color:#e08a8a; font-weight:800; }
+  .cal-grid td a { color:inherit; text-decoration:none; display:block; height:100%; }
+  .cal-dot { color:#e06a12; font-size:10px; line-height:1; letter-spacing:2px; }
+  .cal-entry { display:flex; gap:8px; align-items:baseline; border-top:1px solid #e5e7eb; padding:7px 2px 0; margin-top:7px; }
+  .cal-entry .ce-kind { font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#e06a12; flex:0 0 auto; }
+</style>

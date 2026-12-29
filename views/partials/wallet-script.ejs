@@ -1,0 +1,19 @@
+<script>
+  // Shared wallet interaction (presentation only): tap a bar head to
+  // open/fold it; [data-fold] buttons fold their bar. Same behavior
+  // as the inline script on views/day.ejs.
+  (function () {
+    function barOf(el) { return el.closest('.w-bar'); }
+    document.querySelectorAll('.w-head').forEach(function (h) {
+      h.addEventListener('click', function (e) {
+        if (e.target.closest('a,button,form,input,select,textarea,label')) return;
+        var b = barOf(h); if (b) b.classList.toggle('open');
+      });
+    });
+    document.querySelectorAll('[data-fold]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var bar = barOf(b); if (bar) bar.classList.remove('open');
+      });
+    });
+  })();
+</script>

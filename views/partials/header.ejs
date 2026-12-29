@@ -12,6 +12,19 @@
   .sidebar .side-group { font-size: 11.5px; font-weight: 700; letter-spacing: .07em; color: #8a94a0; margin: 14px 0 3px; }
   .sidebar .side-group:first-child { margin-top: 0; }
   .sidebar a.pair { margin-left: 14px; }
+  /* Driver header (overhaul, Eric, Dec 29, 2026): row 1 = logo +
+     user + ONE search icon at the right end; the search field is
+     NOT buried in More and NOT a permanent row — tapping the icon
+     folds the field out under the header, wallet-style. */
+  .search-icon-btn { flex: none; margin-left: 10px; width: 38px; height: 38px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.12); color: #fff;
+    font-size: 17px; line-height: 1; cursor: pointer; }
+  .search-icon-btn:hover { background: rgba(255,255,255,.22); }
+  .hdr-search-fold { max-height: 0; overflow: hidden; transition: max-height .4s ease; }
+  .hdr-search-fold.open { max-height: 84px; }
+  .hdr-search-fold .hdr-search { padding: 10px 2px 2px; justify-content: flex-start; }
+  .hdr-search-fold .hdr-search input { max-width: none; }
+  @media print { .search-icon-btn, .hdr-search-fold { display: none !important; } }
 </style>
 </head>
 <body class="<%= user && user.role !== 'admin' ? 'has-tabbar' : '' %>">
@@ -42,17 +55,18 @@
     else if (p.startsWith('/search')) { sec = 'home'; subs = [ ['/', 'Dashboard'] ]; }
     else { sec = 'more'; subs = [ ['/instructions', 'Company Rules'], ['/manual', 'Portal Manual'], ['/rates', 'Rates & Pay'], ['/benefits', 'Benefits'] ]; }
   } else if (user && user.role === 'driver') {
-    top = [ ['/', 'Home'], ['/loads', 'Loads'], ['/settlement', 'Pay'], ['/mytruck', 'My Truck'], ['/documents', 'My File'], ['/calendar', 'Calendar'], ['/training', 'Training'], ['/more', 'More'] ];
-    if (p === '/') { sec = 'home'; subs = [ ['/', 'Home'], ['/safety', 'Safety Training'] ]; }
-    else if (p.startsWith('/loads') || p.startsWith('/day') || p.startsWith('/stories') || p.startsWith('/fuel') || p.startsWith('/settlement/mpg')) { sec = 'loads'; subs = [ ['group', 'LOADS'], ['/day', 'Today — Day Flow', 'pair'], ['/stories', 'My Stories', 'pair'], ['/loads/new', 'New/Add', 'pair'], ['/loads', 'My Loads', 'pair'], ['group', 'FUEL'], ['/fuel/new', 'New/Add', 'pair'], ['/fuel', 'Record', 'pair'], ['/settlement/mpg', 'MPG'] ]; }
-    else if (p.startsWith('/calendar')) { sec = 'calendar'; subs = [ ['/calendar', 'Shared Calendar'] ]; }
-    else if (p.startsWith('/training')) { sec = 'training'; subs = [ ['/training', 'Training'] ]; }
-    else if (p.startsWith('/settlement')) { sec = 'pay'; subs = [ ['/settlement', 'Settlement'] ]; }
-    else if (p.startsWith('/documents')) { sec = 'myfile'; subs = [ ['/documents', 'My File'] ]; }
-    else if (p.startsWith('/mytruck')) { sec = 'mytruck'; subs = [ ['/mytruck', 'My Truck'], ['/mytruck/repairs', 'Repairs'], ['/dvir', 'DVIR'] ]; }
-    else if (p.startsWith('/dvir')) { sec = 'mytruck'; subs = [ ['/mytruck', 'My Truck'], ['/mytruck/repairs', 'Repairs'], ['/dvir', 'DVIR'] ]; }
-    else if (p.startsWith('/search')) { sec = 'home'; subs = [ ['/', 'Home'], ['/safety', 'Safety Training'] ]; }
-    else { sec = 'more'; subs = [ ['/more', 'More'], ['/instructions', 'Company Rules'], ['/manual', 'Portal Manual'], ['/rates', 'Rates & Pay'], ['/benefits', 'Benefits'] ]; }
+    // ONE bar only (overhaul, Eric, Dec 29, 2026): Home · Day Flow ·
+    // Pay · My Truck & File · More. Calendar lives inside Home, the
+    // old Loads list has no nav entry, Training lives under More.
+    // No sidebar, no "☰ Menu:" drawer strip, no bottom tab bar —
+    // `framed` below is false for drivers, so only this bar renders.
+    top = [ ['/', 'Home'], ['/day', 'Day Flow'], ['/settlement', 'Pay'], ['/myfile', 'My Truck & File'], ['/more', 'More'] ];
+    topHref = { home: '/', dayflow: '/day', pay: '/settlement', myfile: '/myfile', more: '/more' };
+    if (p === '/') { sec = 'home'; subs = [ ['/', 'Home'] ]; }
+    else if (p.startsWith('/day') || p.startsWith('/loads') || p.startsWith('/stories') || p.startsWith('/fuel') || p.startsWith('/receipts')) { sec = 'dayflow'; subs = [ ['/day', 'Day Flow'] ]; }
+    else if (p.startsWith('/settlement') || p.startsWith('/transactions')) { sec = 'pay'; subs = [ ['/settlement', 'Pay'] ]; }
+    else if (p.startsWith('/myfile') || p.startsWith('/documents') || p.startsWith('/mytruck') || p.startsWith('/dvir') || p.startsWith('/start')) { sec = 'myfile'; subs = [ ['/myfile', 'My Truck & File'] ]; }
+    else { sec = 'more'; subs = [ ['/more', 'More'] ]; }
   } else if (user && user.role === 'cpa') {
     // CPA frame: accounting sections only, all read-only (the server
     // middleware fences the role to GETs on these paths).
@@ -75,7 +89,10 @@
   subs.forEach(function (s) {
     if ((p === s[0] || (s[0].length > 1 && p.startsWith(s[0] + '/'))) && s[0].length > activeSub.length) activeSub = s[0];
   });
-  var framed = !!(user && user.role !== 'mechanic' && top.length);
+  // Framed (sidebar) layout: admin office and the CPA keep it.
+  // Drivers get the ONE top bar (overhaul, Eric, Dec 29, 2026) —
+  // no sidebar, no "☰ Menu:" drawer strip, no bottom tab bar.
+  var framed = !!(user && (user.role === 'admin' || user.role === 'cpa') && top.length);
   // Global search (header redesign, Dec 4, 2026): the center box is
   // offered only to roles whose /search results stay inside their own
   // fence — admin, driver, cpa. Mechanic and eld never see the box
@@ -85,7 +102,7 @@
 <header class="topbar">
   <div class="topbar-main">
     <div class="brand"><span class="mark">S&amp;L</span><span class="brand-name">S&amp;L ERP <span class="sub">snltruckingusa.com</span></span></div>
-    <% if (canSearch) { %>
+    <% if (canSearch && !(user && user.role === 'driver')) { %>
     <form class="hdr-search" method="GET" action="/search" role="search">
       <input type="search" name="q" value="<%= typeof searchQ !== 'undefined' && searchQ ? searchQ : '' %>" placeholder="Container, driver, load…" aria-label="Search loads, drivers and documents">
       <button type="submit">Search</button>
@@ -99,27 +116,32 @@
       · <a class="who-link" href="/logout">Logout</a>
     </div>
     <% } %>
+    <% if (canSearch && user && user.role === 'driver') { %>
+    <button class="search-icon-btn" type="button" aria-label="Search"
+      onclick="var f=document.getElementById('hdr-search-fold'); f.classList.toggle('open'); if (f.classList.contains('open')) { var i=f.querySelector('input'); if (i) i.focus(); }">&#128269;</button>
+    <% } %>
   </div>
+  <% if (canSearch && user && user.role === 'driver') { %>
+  <div class="hdr-search-fold" id="hdr-search-fold">
+    <form class="hdr-search" method="GET" action="/search" role="search">
+      <input type="search" name="q" value="<%= typeof searchQ !== 'undefined' && searchQ ? searchQ : '' %>" placeholder="Container, driver, load…" aria-label="Search loads, drivers and documents">
+      <button type="submit">Search</button>
+    </form>
+  </div>
+  <% } %>
   <% if (user) { %>
   <% if (framed) { %>
   <nav class="topnav">
     <% top.forEach(function (t) { %><a href="<%= t[0] %>" class="<%= topHref[sec] === t[0] ? 'active' : '' %>"><%= t[1] %></a><% }); %>
   </nav>
   <button class="drawer-btn" type="button" onclick="document.body.classList.toggle('drawer-open')">☰ Menu: <%= subs.map(function (s) { return s[1]; }).join(' · ') %></button>
+  <% } else if (user.role === 'driver') { %>
+  <nav class="topnav">
+    <% top.forEach(function (t) { %><a href="<%= t[0] %>" class="<%= topHref[sec] === t[0] ? 'active' : '' %>"><%= t[1] %></a><% }); %>
+  </nav>
   <% } else if (user.role === 'mechanic') { %>
   <nav class="nav">
     <a href="/mechanic">Repair Entry</a>
-  </nav>
-  <% } %>
-  <% if (user.role === 'driver') { %>
-  <nav class="tabbar">
-    <a href="/">Home</a>
-    <a href="/loads">Loads</a>
-    <a href="/settlement">Pay</a>
-    <a href="/documents">My File</a>
-    <a href="/calendar">Calendar</a>
-    <a href="/training">Training</a>
-    <a href="/more">More</a>
   </nav>
   <% } %>
   <% } %>
