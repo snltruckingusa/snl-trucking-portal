@@ -136,6 +136,7 @@ app.use('/invoice', require('./routes/invoice'));
 app.use('/ar', require('./routes/ar'));
 app.use('/ap', require('./routes/ap'));
 app.use('/documents', require('./routes/documents'));
+app.use('/myfile', require('./routes/myfile'));
 app.use('/start', require('./routes/start'));
 app.use('/dvir', require('./routes/dvir'));
 app.use('/maintenance', require('./routes/maintenance'));
