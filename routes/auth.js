@@ -39,6 +39,7 @@ router.post('/login', async (req, res) => {
     if (user.role === 'mechanic') return res.redirect('/mechanic');
     if (user.role === 'cpa') return res.redirect('/cpa');
     if (user.role === 'eld') return res.redirect('/dvir');
+    if (user.role === 'driver') return res.redirect('/day');
     return res.redirect('/');
   } catch (err) {
     console.error('[auth] login error:', err.message);

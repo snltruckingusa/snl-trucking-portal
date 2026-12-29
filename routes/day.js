@@ -85,7 +85,12 @@ router.get('/', requireLogin, async (req, res) => {
     if (!scope) {
       const dr = await query('SELECT * FROM drivers ORDER BY name');
       drivers = dr.rows;
-      driverId = parseInt(req.query.driver_id, 10) || (drivers.length ? drivers[0].id : null);
+      // Admin with no explicit pick lands on Eric's own day (the owner
+      // record, keyed by name as in seed.js / schema.sql), not on the
+      // alphabetically-first driver.
+      const eric = drivers.find((x) => x.name === 'Dong Sung Lee');
+      driverId = parseInt(req.query.driver_id, 10)
+        || (eric ? eric.id : (drivers.length ? drivers[0].id : null));
     }
     if (!driverId) return res.redirect('/');
 
@@ -148,6 +153,13 @@ router.get('/', requireLogin, async (req, res) => {
     res.render('day', {
       title: 'Today — Day Flow',
       driver, drivers, day, prevDay, nextDay,
+      // Notice-line date: format the local-midnight Date built above,
+      // NOT fmtDate(day) on the raw ISO string — new Date('YYYY-MM-DD')
+      // parses as UTC midnight and fmtDate's local getters then print
+      // the previous day. `d` is already local midnight, so this
+      // matches the date input exactly. (fmtDate itself is shared by
+      // other pages and is deliberately left alone.)
+      dayLabel: fmtDate(d),
       loads, evidence, emptyMatch,
       outstanding, outEvidence,
       myPrepulls: pp.rows,
