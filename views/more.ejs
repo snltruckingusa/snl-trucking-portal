@@ -1,6 +1,18 @@
 <%- include('partials/header', { title: 'More' }) %>
 <h1>More</h1>
 
+<% if (user && user.role === 'driver') { %>
+<div class="card">
+  <h2>Work</h2>
+  <ul class="more-list">
+    <li><a href="/training">Training — safety training topics (pink until done)</a></li>
+    <li><a href="/dvir">Inspections (DVIR)</a></li>
+    <li><a href="/safety">Safety Training</a></li>
+    <li><a href="/stories">My Stories</a></li>
+  </ul>
+</div>
+<% } %>
+
 <div class="card">
   <h2>Company</h2>
   <ul class="more-list">

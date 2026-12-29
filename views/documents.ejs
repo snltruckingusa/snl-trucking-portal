@@ -40,8 +40,8 @@
 
 <div class="card">
   <h2>2 · My Documents</h2>
-  <% var missingMine = checklist.filter(function(c){ return !c.doc && c.who === 'Driver'; }); %>
-  <% var missingCompany = checklist.filter(function(c){ return !c.doc && c.who !== 'Driver'; }); %>
+  <% var missingMine = checklist.filter(function(c){ return (!c.doc || (c.expires && c.doc && !c.doc.expires_on)) && c.who === 'Driver'; }); %>
+  <% var missingCompany = checklist.filter(function(c){ return (!c.doc || (c.expires && c.doc && !c.doc.expires_on)) && c.who !== 'Driver'; }); %>
   <% if (!missingMine.length && !missingCompany.length) { %>
   <p><span class="badge ok">✓ All complete</span> <span class="notice">Missing documents — none. Your file is complete.</span></p>
   <% } else { %>
@@ -59,6 +59,7 @@
       <div class="bi-main">
         <b><%= c.label %></b> <span class="notice">· <%= c.who === 'Driver' ? 'You provide this' : 'Kept by the company' %></span><br>
         <% if (c.doc && c.doc.status === 'pending') { %>⏳ <span class="badge warn">Waiting for owner review</span> — uploaded <%= fmtDate(c.doc.uploaded_at) %>
+        <% } else if (c.doc && c.expires && !c.doc.expires_on) { %><span class="badge flag">Expiry date missing — not complete</span> — uploaded <%= fmtDate(c.doc.uploaded_at) %>. This document only counts as complete once its expiry date is on file.
         <% } else if (c.doc) { %>✓ On file — <%= fmtDate(c.doc.uploaded_at) %><% if (c.doc.signed_by) { %> <span class="badge ok">Signed</span><% } %><% if (c.doc.expires_on) { %> · valid until <b><%= fmtDate(c.doc.expires_on) %></b><% var xi = expiryInfo(c.doc.expires_on); if (xi) { %> <span class="badge <%= xi.cls %>"><%= xi.label %></span><% } } %>
         <% } else { %><span class="badge flag">Missing</span><% } %>
         <% if (c.forms) { %><br><span class="notice">Blank form — download, fill out, sign, then upload here:</span> <% c.forms.forEach(function(f, i){ %><% if (i) { %> · <% } %><a href="<%= f.href %>" target="_blank" rel="noopener"><%= f.label %></a><% }) %><% } %>

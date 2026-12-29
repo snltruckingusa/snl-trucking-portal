@@ -1,32 +1,41 @@
 <%- include('partials/header') %>
+<%- include('partials/wallet-style') %>
 
 <div class="card">
   <h2>Training</h2>
   <p class="notice">Short listen-first topics, organized on five shelves — safety is one shelf, not the whole library. Press play on each screen and listen, answer two quick checks, and sign — it all happens on one page, and if you get interrupted you can pick up right where you stopped.</p>
+  <p class="notice"><b>Pink bars are not done yet; green bars are completed.</b> Anything pink here also shows on Home under Not Done.</p>
   <% groups.forEach(function(g){ %>
   <h3 style="margin:20px 0 2px"><%= g.label %></h3>
   <div class="notice" style="margin:0 0 4px"><%= g.hint %></div>
   <% if (!g.topics.length) { %><p class="notice" style="padding:8px 0;border-top:1px solid #ddd">Topics coming soon.</p><% } %>
   <% g.topics.forEach(function(t){ %>
+  <% if (isAdmin) { %>
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #ddd">
     <div>
       <div style="font-size:20px;font-weight:bold"><%= t.title %></div>
       <div class="notice" style="margin:2px 0"><%= t.subtitle %></div>
-      <% if (!isAdmin) { %>
-      <div>
-        <% if (t.status.key === 'done') { %><span style="color:#16a34a;font-weight:bold">✔ <%= t.status.label %></span>
-        <% } else if (t.status.key === 'progress') { %><span style="color:#ea580c;font-weight:bold">◐ In progress</span>
-        <% } else { %><span class="notice">Not started</span><% } %>
-      </div>
-      <% } %>
     </div>
-    <div>
-      <% if (isAdmin) { %><a class="btn small secondary" href="/training/<%= t.id %>">Preview</a>
-      <% } else if (t.status.key === 'done') { %><a class="btn small secondary" href="/training/<%= t.id %>">Review</a>
-      <% } else if (t.status.key === 'progress') { %><a class="btn" href="/training/<%= t.id %>">Continue</a>
-      <% } else { %><a class="btn" href="/training/<%= t.id %>">Start</a><% } %>
-    </div>
+    <div><a class="btn small secondary" href="/training/<%= t.id %>">Preview</a></div>
   </div>
+  <% } else { %>
+  <div class="w-bar <%= t.status.key === 'done' ? 'done' : 'current' %>">
+    <div class="w-head">
+      <div class="w-num"><%= t.status.key === 'done' ? '✓' : '!' %></div>
+      <div class="w-title"><%= t.title %></div>
+      <div class="w-hint"><% if (t.status.key === 'done') { %><%= t.status.label %><% } else if (t.status.key === 'progress') { %>In progress<% } else { %>Not started<% } %></div>
+      <div class="w-chev">▸</div>
+    </div>
+    <div class="w-body"><div class="w-inner">
+      <p class="notice" style="margin:0"><%= t.subtitle %></p>
+      <div class="w-actions">
+        <% if (t.status.key === 'done') { %><a class="w-btn" href="/training/<%= t.id %>">Review</a>
+        <% } else if (t.status.key === 'progress') { %><a class="w-btn confirm" href="/training/<%= t.id %>">Continue</a>
+        <% } else { %><a class="w-btn confirm" href="/training/<%= t.id %>">Start</a><% } %>
+      </div>
+    </div></div>
+  </div>
+  <% } %>
   <% }) %>
   <% }) %>
 </div>
@@ -65,4 +74,5 @@
 </div>
 <% } %>
 
+<%- include('partials/wallet-script') %>
 <%- include('partials/footer') %>

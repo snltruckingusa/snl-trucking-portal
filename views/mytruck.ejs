@@ -7,7 +7,7 @@
 
 <div class="card">
   <h2>Truck Documents — checklist</h2>
-  <% var missingDocs = vchecklist.filter(function(c){ return !c.optional && !c.doc; }); %>
+  <% var missingDocs = vchecklist.filter(function(c){ return !c.optional && (!c.doc || (c.expires && !c.doc.expires_on)); }); %>
   <% var renewals = vchecklist.filter(function(c){ return c.doc && c.doc.expires_on; }).map(function(c){ return { label: c.label, on: fmtDate(c.doc.expires_on) }; }).sort(function(a, b){ return a.on < b.on ? -1 : 1; }); %>
   <% var nextRenewal = renewals.length ? renewals[0] : null; %>
   <% var renewalDays = nextRenewal ? Math.round((new Date(nextRenewal.on + 'T00:00:00') - new Date(todayISO + 'T00:00:00')) / 86400000) : null; %>
@@ -25,7 +25,8 @@
   <ul class="check-list">
     <% vchecklist.forEach(function(c){ %>
     <li>
-      <% if (c.doc) { %>✓ <b><%= c.label %></b> — <a href="/mytruck/vehicle-docs/<%= c.doc.id %>/download"><%= c.doc.original_name %></a><% if (c.doc.expires_on) { %> · valid until <b><%= fmtDate(c.doc.expires_on) %></b><% var xi = expiryInfo(c.doc.expires_on); if (xi) { %> <span class="badge <%= xi.cls %>"><%= xi.label %></span><% } } %>
+      <% if (c.doc && c.expires && !c.doc.expires_on) { %><span class="badge flag">Expiry date missing — not complete</span> <b><%= c.label %></b> — <a href="/mytruck/vehicle-docs/<%= c.doc.id %>/download"><%= c.doc.original_name %></a>. This document only counts as complete once its expiry date is on file.
+      <% } else if (c.doc) { %>✓ <b><%= c.label %></b> — <a href="/mytruck/vehicle-docs/<%= c.doc.id %>/download"><%= c.doc.original_name %></a><% if (c.doc.expires_on) { %> · valid until <b><%= fmtDate(c.doc.expires_on) %></b><% var xi = expiryInfo(c.doc.expires_on); if (xi) { %> <span class="badge <%= xi.cls %>"><%= xi.label %></span><% } } %>
       <% } else if (c.optional) { %><span class="notice"><%= c.label %> — only if this truck has one</span>
       <% } else { %><span class="badge flag">Missing</span> <b><%= c.label %></b><% } %>
       <% if (c.pendingDoc) { %><br>⏳ <span class="badge warn">New upload waiting for owner review</span> — <%= c.pendingDoc.original_name %> (<%= fmtDate(c.pendingDoc.uploaded_at) %>)<% } %>

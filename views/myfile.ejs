@@ -1,0 +1,150 @@
+<%- include('partials/header', { title: 'My Truck & File' }) %>
+<%- include('partials/wallet-style') %>
+<% /* MY TRUCK & FILE (overhaul, Eric, Dec 29, 2026) — My Truck and
+     My File merged into one page of wallet boxes. Grammar: a bar is
+     GREEN when its item is truly complete, PINK while anything is
+     missing — and a document whose type carries an expiry date is
+     not complete without that date. All forms post to the existing
+     /documents and /mytruck endpoints. */ %>
+<h1>My Truck &amp; File</h1>
+<% if (notice) { %><div class="flash"><%= notice %></div><% } %>
+<% if (mode === 'admin') { %>
+<form method="GET" action="/myfile" class="form-row" style="align-items:end;margin-bottom:6px">
+  <div><label>Driver</label><select name="driver_id"><% drivers.forEach(function (d) { %><option value="<%= d.id %>" <%= d.id === driver.id ? 'selected' : '' %>><%= d.name %></option><% }); %></select></div>
+  <div><button type="submit">View</button></div>
+</form>
+<p class="notice">You are viewing <b><%= driver.name %></b>'s file. Reviews and approvals live on the <a href="/documents?driver_id=<%= driver.id %>">Documents desk</a> and <a href="/mytruck?truck=<%= encodeURIComponent(truck) %>">Vehicle Register</a>.</p>
+<% } %>
+
+<!-- ================= My Profile ================= -->
+<div class="section-box">
+  <div class="section-head">My Profile</div>
+  <div class="w-bar <%= profileDone && !pendingChange ? 'done' : 'current' %>">
+    <div class="w-head">
+      <div class="w-num"><%= profileDone && !pendingChange ? '✓' : '!' %></div>
+      <div class="w-title"><%= driver.name %><% if (truck) { %> · Truck #<%= String(truck).replace(/^#/, '') %><% } %></div>
+      <div class="w-hint"><% if (pendingChange) { %>Changes waiting for owner review<% } else if (profileDone) { %>Complete — tap to view<% } else { %>Something is missing — tap to fix<% } %></div>
+      <div class="w-chev">▸</div>
+    </div>
+    <div class="w-body"><div class="w-inner">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 20px">
+        <% profileItems.forEach(function (i) { %>
+        <div><span class="notice"><%= i.label %></span><br>
+          <% if (i.done) { %>✓ <b><%= i.key === 'dob' ? fmtDate(i.value) : i.value %></b><% } else { %><span class="badge flag">Missing</span><% if (i.owner) { %> <span class="notice">the owner adds this one</span><% } %><% } %>
+        </div>
+        <% }); %>
+      </div>
+      <% if (pendingChange) { %>
+      <p class="notice"><span class="badge warn">Waiting for owner review</span> You sent changes on <%= fmtDate(pendingChange.created_at) %>. They take effect when the owner confirms them. You can still edit and re-send below.</p>
+      <% } %>
+      <% if (mode === 'driver') { %>
+      <form method="POST" action="/documents/profile">
+        <div class="form-row">
+          <div><label>Address</label><input type="text" name="address" value="<%= (pendingChange ? pendingChange.address : driver.address) || '' %>" placeholder="1428 Fern Dr, Macon, GA 31210"></div>
+          <div><label>Phone</label><input type="text" name="phone" value="<%= (pendingChange ? pendingChange.phone : driver.phone) || '' %>" placeholder="478-228-9531"></div>
+        </div>
+        <div class="form-row">
+          <div><label>Emergency contact — name</label><input type="text" name="emergency_name" value="<%= (pendingChange ? pendingChange.emergency_name : driver.emergency_name) || '' %>"></div>
+          <div><label>Emergency contact — phone</label><input type="text" name="emergency_phone" value="<%= (pendingChange ? pendingChange.emergency_phone : driver.emergency_phone) || '' %>"></div>
+        </div>
+        <div class="form-row">
+          <div><label>Email</label><input type="email" name="email" value="<%= (pendingChange && pendingChange.email) || driver.email || '' %>" placeholder="you@example.com"></div>
+        </div>
+        <div class="w-actions">
+          <button class="w-btn" type="button" data-fold>Cancel</button>
+          <button class="w-btn confirm" type="submit">Save — send for owner review</button>
+        </div>
+      </form>
+      <% } %>
+    </div></div>
+  </div>
+</div>
+
+<!-- ================= My Documents ================= -->
+<div class="section-box">
+  <div class="section-head">My Documents</div>
+  <% docItems.forEach(function (x, idx) { var c = x.item, st = x.state; %>
+  <div class="w-bar <%= st.done ? 'done' : 'current' %>">
+    <div class="w-head">
+      <div class="w-num"><%= st.done ? '✓' : (idx + 1) %></div>
+      <div class="w-title"><%= c.label %></div>
+      <div class="w-hint"><%= st.label %><% if (st.done && c.doc && c.doc.expires_on) { %> · until <%= fmtDate(c.doc.expires_on) %><% } %></div>
+      <div class="w-chev">▸</div>
+    </div>
+    <div class="w-body"><div class="w-inner">
+      <% if (c.doc) { %>
+      <p class="notice" style="margin:0"><%= c.doc.original_name %> · uploaded <%= fmtDate(c.doc.uploaded_at) %><% if (c.doc.expires_on) { %> · valid until <b><%= fmtDate(c.doc.expires_on) %></b><% } %><% if (c.expires && !c.doc.expires_on) { %> · <b>Expiry date missing — this document does not count as complete until the date is on file.</b><% } %><br><a href="/documents/<%= c.doc.id %>/download">View the registered document</a></p>
+      <% } else { %>
+      <p class="notice" style="margin:0">Not on file yet.<% if (c.who !== 'Driver') { %> The company prepares this one.<% } %></p>
+      <% } %>
+      <% if (c.forms) { %><p class="notice" style="margin:0">Blank form — download, fill out, sign, then upload here: <% c.forms.forEach(function (f, i) { %><% if (i) { %> · <% } %><a href="<%= f.href %>" target="_blank" rel="noopener"><%= f.label %></a><% }); %></p><% } %>
+      <% if (mode === 'driver' && c.who === 'Driver') { %>
+      <form method="POST" action="/documents/upload" enctype="multipart/form-data">
+        <input type="hidden" name="category" value="<%= c.key %>">
+        <% if (c.doc) { %>
+        <div><label>Why is a new one needed? <input type="text" name="upload_reason" required placeholder="e.g. renewed card, corrected copy"></label></div>
+        <% } %>
+        <div><label>File (photo or PDF)</label><input type="file" name="file" required></div>
+        <% if (c.expires) { %><div><label>Expiry date — required to complete this document</label><input type="date" name="expires_on" value="<%= c.doc && c.doc.expires_on ? String(c.doc.expires_on).slice(0, 10) : '' %>"></div><% } %>
+        <div class="w-actions">
+          <button class="w-btn" type="button" data-fold>Cancel</button>
+          <button class="w-btn confirm" type="submit"><%= c.doc ? 'Upload new' : 'Upload' %></button>
+        </div>
+      </form>
+      <% } %>
+    </div></div>
+  </div>
+  <% }); %>
+  <% if (mode === 'driver') { %>
+  <p class="notice" style="margin-top:10px">New uploads are marked <b>Pending</b> until the owner checks them. A document that carries an expiry date only counts as complete with the date on file.</p>
+  <% } %>
+</div>
+
+<!-- ================= Truck Documents ================= -->
+<div class="section-box">
+  <div class="section-head">Truck Documents<% if (truck) { %> — #<%= String(truck).replace(/^#/, '') %><% } %></div>
+  <% if (!truck) { %>
+  <p class="notice" style="margin-top:8px">No truck assigned yet.</p>
+  <% } %>
+  <% if (vehicle) { %>
+  <p class="notice" style="margin-top:8px"><% if (vehicle.vin) { %>VIN <%= vehicle.vin %> · <% } %><% if (vehicle.plate) { %>Plate <%= vehicle.plate %><% } %></p>
+  <% } %>
+  <% vehicleItems.forEach(function (x, idx) { var c = x.item, st = x.state; %>
+  <div class="w-bar <%= st.done ? 'done' : 'current' %>">
+    <div class="w-head">
+      <div class="w-num"><%= st.done ? '✓' : (idx + 1) %></div>
+      <div class="w-title"><%= c.label %></div>
+      <div class="w-hint"><%= st.label %><% if (st.done && c.doc && c.doc.expires_on) { %> · until <%= fmtDate(c.doc.expires_on) %><% } %></div>
+      <div class="w-chev">▸</div>
+    </div>
+    <div class="w-body"><div class="w-inner">
+      <% if (c.doc) { %>
+      <p class="notice" style="margin:0"><%= c.doc.original_name %> · uploaded <%= fmtDate(c.doc.uploaded_at) %><% if (c.doc.expires_on) { %> · valid until <b><%= fmtDate(c.doc.expires_on) %></b><% } %><% if (c.expires && !c.doc.expires_on) { %> · <b>Expiry date missing — this document does not count as complete until the date is on file.</b><% } %><br><a href="/mytruck/vehicle-docs/<%= c.doc.id %>/download">View the registered document</a></p>
+      <% } else if (c.pendingDoc) { %>
+      <p class="notice" style="margin:0">A new copy is waiting for owner review (uploaded <%= fmtDate(c.pendingDoc.uploaded_at) %>).</p>
+      <% } else { %>
+      <p class="notice" style="margin:0">Not on file yet.</p>
+      <% } %>
+      <% if (mode === 'driver') { %>
+      <form method="POST" action="/mytruck/vehicle-docs/upload" enctype="multipart/form-data">
+        <input type="hidden" name="category" value="<%= c.key %>">
+        <div><label>File (photo or PDF)</label><input type="file" name="file" required></div>
+        <% if (c.expires) { %><div><label>Expiry date — required to complete this document</label><input type="date" name="expires_on"></div><% } %>
+        <div class="w-actions">
+          <button class="w-btn" type="button" data-fold>Cancel</button>
+          <button class="w-btn confirm" type="submit">Upload</button>
+        </div>
+      </form>
+      <% } %>
+    </div></div>
+  </div>
+  <% }); %>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+    <a class="btn secondary" href="/mytruck/repairs">Repairs</a>
+    <a class="btn secondary" href="/dvir">Inspections (DVIR)</a>
+    <% if (mode === 'admin') { %><a class="btn secondary" href="/mytruck?truck=<%= encodeURIComponent(truck) %>">Vehicle Register</a><% } %>
+  </div>
+</div>
+
+<%- include('partials/wallet-script') %>
+<%- include('partials/footer') %>
