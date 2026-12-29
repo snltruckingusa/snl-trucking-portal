@@ -171,7 +171,7 @@ ALTER TABLE settlements ADD COLUMN IF NOT EXISTS split_applied NUMERIC(5,2);
 CREATE TABLE IF NOT EXISTS load_evidence (
   id SERIAL PRIMARY KEY,
   load_id INTEGER NOT NULL REFERENCES loads(id) ON DELETE CASCADE,
-  stage TEXT NOT NULL CHECK (stage IN ('load_out', 'pod', 'empty_in', 'detention', 'other')),
+  stage TEXT NOT NULL CHECK (stage IN ('load_out', 'pod', 'empty_in', 'detention', 'other', 'dispatch')),
   photo_path TEXT,
   photo_data BYTEA,
   mime_type TEXT,
@@ -1011,3 +1011,22 @@ ALTER TABLE loads ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
 UPDATE drivers SET ladder_exempt = TRUE, pay_split = 50
  WHERE name = 'Dong Sung Lee'
    AND (COALESCE(ladder_exempt, FALSE) IS DISTINCT FROM TRUE OR pay_split IS DISTINCT FROM 50);
+
+
+-- Dispatch-capture evidence (2026-12-29, Eric approved): POST /loads
+-- files the order capture (the dispatcher's WhatsApp order photo) as
+-- the load's stage-1 evidence with stage 'dispatch' (routes/loads.js,
+-- saveEvidence call in the create handler), but the load_evidence
+-- CHECK written in the CREATE TABLE above never listed 'dispatch' —
+-- the insert violated the check inside a best-effort try/catch and
+-- was silently swallowed, so the order photo survived only as
+-- loads.ticket_photo and never as an evidence row (the day page and
+-- the loads page both read stage 'dispatch' rows for stage 1).
+-- Widen the check to match what the code already writes. Existing
+-- rows can only hold the five original stages, all still allowed,
+-- so this re-add cannot fail against existing data. The CREATE
+-- TABLE list above is widened to match for fresh installs.
+-- Append to the END of schema.sql, after the simplification block.
+ALTER TABLE load_evidence DROP CONSTRAINT IF EXISTS load_evidence_stage_check;
+ALTER TABLE load_evidence ADD CONSTRAINT load_evidence_stage_check
+  CHECK (stage IN ('load_out', 'pod', 'empty_in', 'detention', 'other', 'dispatch'));
