@@ -1,9 +1,10 @@
 // Dashboard + static content pages: safety education, instructions /
 // regulations, benefits, and the driver's "More" index.
-// Dashboard (redesign 2026-11): a driver sees today's loads as progress
-// cards, quick actions, this week's pay (small), and badges for pending
-// confirmations and expiring documents. The admin sees a "To check today"
-// card above the week summary.
+// Dashboard = HOME (overhaul, Eric, 2026-12-29): the shared front
+// door for every role — Start Today's Work, the Not Done box (every
+// pink item as a link), Today, Tomorrow, and the shared Calendar.
+// The previous admin status board was retired with the overhaul;
+// its content lives on its own pages (Loads, Plan, Settlement…).
 const express = require('express');
 const { query } = require('../db');
 const {
@@ -169,386 +170,285 @@ function legAmounts(l) {
   return { leg1, leg2: r2(total - leg1), total };
 }
 
+// ==================== HOME (overhaul, Eric, Dec 29, 2026) ====================
+// Home is the shared front door for every role; login lands here.
+// Boxes, in order (HOME-CALENDAR-SPEC-2026-12-29):
+//   1. "Start Today's Work" — the big orange door into Day Flow.
+//   2. Not Done — EVERY pink item for the viewer, each row a LINK
+//      straight into the item (documents incl. missing-expiry,
+//      trainings, today's unfinished day-flow steps). Admin sees
+//      the same across drivers, labeled by driver.
+//   3. Today — today's calendar entries + today's completed jobs
+//      with $ + today's fuel $ + the bold "Today so far" total.
+//      Job numbers come from the SAME read-only computation /day
+//      shows (loadTotal + the transaction split's return pieces +
+//      approved prepulls), so Home and Day Flow cannot disagree.
+//   4. Tomorrow — tomorrow's calendar entries / to-dos.
+//   5. Calendar — the shared month grid; tapping a date opens that
+//      day's record (past/today) or its entries + add form (future).
+// Money logic is untouched: everything here is display.
+const { loadTotal } = require('../lib/helpers');
+const { splitLoadTransactions, transactionTotal } = require('../lib/transactions');
+const { TXN_SYNC_START } = require('../lib/transactions-sync');
+const { TOPICS: TRAINING_TOPICS } = require('../lib/training-topics');
+const { docItemState, vehicleItemState } = require('../lib/completeness');
+const { docChecklist, vehicleChecklist, profileChecklist } = require('../lib/checklists');
+
+function isoAdd(iso, n) {
+  const d = new Date(iso + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+// calendar_events carry start_date/end_date (end NULL = single
+// day); convert through a null guard, never helpers.toISODate
+// directly (the Nov 23 lesson recorded in routes/calendar.js).
+function calISO(v) {
+  if (!v) return null;
+  const d = v instanceof Date ? v : new Date(v);
+  return isNaN(d) ? null : toISODate(d);
+}
+const CAL_KIND_LABELS = { dayoff: 'Day off', vacation: 'Vacation', truck: 'Truck schedule', notice: 'Company notice' };
+
+// The day's money for one driver, computed exactly the way
+// routes/day.js computes it for /day (same shared primitives,
+// read-only): card lines are loadTotal(), return lines are the
+// transaction split's closing + empty-return pieces, prepulls
+// count only when approved.
+async function homeDayMoney(driverId, day) {
+  const loads = (await query(
+    'SELECT * FROM loads WHERE driver_id = $1 AND load_date = $2 ORDER BY id DESC',
+    [driverId, day]
+  )).rows;
+  const lines = [];
+  let dayTotal = 0;
+  for (const l of loads) {
+    const t = loadTotal(l);
+    dayTotal += t;
+    lines.push({ label: (l.container_no || 'Load') + (l.delivery ? ' → ' + l.delivery : ''), amount: r2(t), done: l.progress === 'returned' });
+  }
+  const returned = (await query(
+    'SELECT * FROM loads WHERE driver_id = $1 AND load_date < $2 AND returned_on = $2 ORDER BY load_date ASC, id ASC',
+    [driverId, day]
+  )).rows;
+  let returnTotal = 0;
+  for (const l of returned) {
+    const pieces = splitLoadTransactions(l, { eraStart: TXN_SYNC_START })
+      .filter((t) => t.type === 'closing' || t.type === 'empty_return');
+    if (!pieces.length) continue;
+    const amt = r2(pieces.reduce((s, t) => s + transactionTotal(t), 0));
+    returnTotal += amt;
+    lines.push({ label: (l.container_no || 'Load') + ' · empty return', amount: amt, done: true });
+  }
+  const prepulls = (await query(
+    "SELECT * FROM prepulls WHERE driver_id = $1 AND work_date = $2 AND status = 'approved'",
+    [driverId, day]
+  )).rows;
+  let approvedPrepull = 0;
+  for (const p of prepulls) approvedPrepull += Number(p.amount) || 0;
+  approvedPrepull = r2(approvedPrepull);
+  if (approvedPrepull) lines.push({ label: 'Approved prepulls', amount: approvedPrepull, done: true });
+  return { lines, total: r2(r2(dayTotal) + r2(returnTotal) + approvedPrepull) };
+}
+
+// Today's unfinished day-flow steps for one driver, mirroring the
+// step states views/day.ejs derives (1 Create Order, 2 Order
+// Detail with its Empty Return / Load-Out check points, 3 POD
+// Register), plus the POD waiting list of earlier picked loads.
+async function homeDaySteps(driverId, day) {
+  const items = [];
+  const loads = (await query(
+    'SELECT * FROM loads WHERE driver_id = $1 AND load_date = $2 ORDER BY id DESC',
+    [driverId, day]
+  )).rows;
+  const ev = {};
+  if (loads.length) {
+    const er = await query('SELECT load_id, stage FROM load_evidence WHERE load_id = ANY($1)', [loads.map((l) => l.id)]);
+    for (const row of er.rows) (ev[row.load_id] = ev[row.load_id] || {})[row.stage] = true;
+  }
+  const matchBy = {};
+  if (loads.some((l) => l.empty_container)) {
+    const all = (await query(
+      'SELECT id, container_no, progress, load_date FROM loads WHERE driver_id = $1 AND container_no IS NOT NULL ORDER BY load_date DESC, id DESC',
+      [driverId]
+    )).rows;
+    const byKey = {};
+    for (const x of all) {
+      const k = String(x.container_no).toUpperCase();
+      if (!byKey[k]) byKey[k] = x; // latest first
+    }
+    for (const l of loads) {
+      if (!l.empty_container) continue;
+      const m = byKey[String(l.empty_container).toUpperCase()];
+      if (m && m.id !== l.id) matchBy[l.id] = m;
+    }
+  }
+  for (const l of loads) {
+    if ((l.job_type || 'standard') !== 'standard') {
+      if (l.progress !== 'returned') items.push({ what: 'Job — ' + (l.container_no || 'load'), detail: 'Still in progress' });
+      continue;
+    }
+    const s1done = !!((ev[l.id] || {}).dispatch) || !!l.container_no;
+    const em = matchBy[l.id] || null;
+    const erPassed = !l.empty_container || !em || em.progress === 'returned';
+    const loDone = ['picked', 'delivered', 'returned'].includes(l.progress);
+    const podDone = !!((ev[l.id] || {}).pod) || ['delivered', 'returned'].includes(l.progress);
+    if (!s1done) items.push({ what: '1 · Create Order — ' + (l.container_no || 'new order'), detail: 'Order not registered yet' });
+    else if (!loDone) items.push({ what: '2 · Order Detail — ' + (l.container_no || 'load'), detail: erPassed ? 'Load-Out check point open' : 'Empty Return check point open' });
+    else if (!podDone) items.push({ what: '3 · POD Register — ' + (l.container_no || 'load'), detail: 'POD not registered yet' });
+  }
+  const out = (await query(
+    "SELECT * FROM loads WHERE driver_id = $1 AND load_date < $2 AND progress = 'picked' AND NOT COALESCE(yard_drop, FALSE) ORDER BY load_date ASC",
+    [driverId, day]
+  )).rows;
+  for (const l of out) {
+    items.push({ what: '3 · POD Register — ' + (l.container_no || 'load'), detail: 'Picked ' + fmtDate(l.load_date) + ' · POD not registered yet' });
+  }
+  return items;
+}
+
+// One driver's Not Done items: profile gaps, driver documents,
+// truck documents, trainings, safety sign-offs, today's steps.
+// Completeness is judged by lib/completeness — a document whose
+// type carries an expiry date is NOT done without that date.
+async function homeNotDone(driver, day, admin) {
+  const items = [];
+  const did = driver.id;
+  const fileLink = admin ? '/documents?driver=' + did : '/myfile';
+  const missingProfile = profileChecklist(driver).filter((i) => !i.done).map((i) => i.label);
+  if (missingProfile.length) {
+    items.push({ what: admin ? 'Profile' : 'My Profile', detail: 'Missing: ' + missingProfile.join(', '), href: fileLink });
+  }
+  const docs = (await query('SELECT * FROM documents WHERE driver_id = $1 ORDER BY uploaded_at DESC', [did])).rows;
+  for (const item of docChecklist(docs)) {
+    const st = docItemState(item, day);
+    if (!st.done) items.push({ what: item.label, detail: st.label, href: fileLink });
+  }
+  if (driver.truck_number) {
+    const vdocs = (await query(
+      "SELECT * FROM vehicle_docs WHERE REPLACE(truck_number, '#', '') = REPLACE($1, '#', '') ORDER BY uploaded_at DESC",
+      [driver.truck_number]
+    )).rows;
+    for (const item of vehicleChecklist(vdocs)) {
+      const st = vehicleItemState(item, day);
+      if (!st.done) items.push({ what: 'Truck #' + String(driver.truck_number).replace(/^#/, '') + ' — ' + item.label, detail: st.label, href: fileLink });
+    }
+  }
+  const trecs = (await query('SELECT topic_id, completed_at FROM training_records WHERE driver_id = $1', [did])).rows;
+  const tmap = {};
+  trecs.forEach((x) => { tmap[x.topic_id] = x; });
+  for (const t of TRAINING_TOPICS) {
+    const rec = tmap[t.id];
+    if (!rec || !rec.completed_at) {
+      items.push({ what: 'Training — ' + t.title, detail: rec ? 'In progress' : 'Not started', href: '/training' });
+    }
+  }
+  const acks = (await query('SELECT topic FROM safety_acks WHERE driver_id = $1', [did])).rows.map((x) => x.topic);
+  for (const t of SAFETY_TOPICS) {
+    if (!acks.includes(t.key)) items.push({ what: 'Safety — ' + t.title, detail: 'Not signed yet', href: '/safety' });
+  }
+  for (const s of await homeDaySteps(did, day)) {
+    items.push({ what: s.what, detail: s.detail, href: admin ? '/day?driver_id=' + did : '/day' });
+  }
+  return items;
+}
+
 router.get('/', requireLogin, async (req, res) => {
-  const scope = scopedDriverId(req);
-  const today = toISODate(new Date());
-  const ws = weekStart(new Date());
-  const wsISO = toISODate(ws);
-  const weISO = toISODate(weekEnd(ws));
-  const lastWsISO = toISODate(addDays(ws, -7));
-  const lastWeISO = toISODate(addDays(ws, -1));
+  try {
+    const admin = isAdmin(req);
+    const today = toISODate(new Date());
+    const tomorrow = isoAdd(today, 1);
+    const scope = scopedDriverId(req);
 
-  if (scope) {
-    // Driver view: today's load cards + quick actions + this/last week's pay.
-    const todayLoads = await query(
-      `SELECT * FROM loads WHERE driver_id = $1 AND load_date = $2 ORDER BY id DESC`,
-      [scope, today]
-    );
-    const todayFuel = await query(
-      `SELECT COALESCE(SUM(cost),0) AS cost, COALESCE(SUM(gallons),0) AS gallons
-       FROM fuel WHERE driver_id = $1 AND fuel_date = $2`,
-      [scope, today]
-    );
-    const pendingOwn = await query(
-      "SELECT COUNT(*) AS n FROM loads WHERE driver_id = $1 AND status = 'pending'",
-      [scope]
-    );
-    const expiringOwn = await query(
-      `SELECT * FROM documents
-       WHERE driver_id = $1 AND expires_on IS NOT NULL AND expires_on <= CURRENT_DATE + 60
-       ORDER BY expires_on ASC LIMIT 10`,
-      [scope]
-    );
-    const weekLoads = await query(
-      'SELECT COUNT(*) AS n FROM loads WHERE driver_id = $1 AND load_date >= $2 AND load_date <= $3',
-      [scope, wsISO, weISO]
-    );
-    const weekFuel = await query(
-      `SELECT COALESCE(SUM(cost),0) AS cost, COALESCE(SUM(gallons),0) AS gallons
-       FROM fuel WHERE driver_id = $1 AND fuel_date >= $2 AND fuel_date <= $3`,
-      [scope, wsISO, weISO]
-    );
-    const safetyAck = await query(
-      'SELECT COUNT(*) AS n FROM safety_acks WHERE driver_id = $1',
-      [scope]
-    );
-    const thisWeek = await query(
-      'SELECT * FROM settlements WHERE week_start = $1 AND driver_id = $2',
-      [wsISO, scope]
-    );
-    const lastWeek = await query(
-      'SELECT * FROM settlements WHERE week_start = $1 AND driver_id = $2',
-      [lastWsISO, scope]
-    );
-    const driver = (await query('SELECT * FROM drivers WHERE id = $1', [scope])).rows[0];
-    const { docChecklist } = require('../lib/checklists');
-    const ownDocs = (await query(
-      'SELECT id, category, status, uploaded_at FROM documents WHERE driver_id = $1 ORDER BY uploaded_at DESC',
-      [scope]
+    // Calendar month grid (Sunday-start weeks, six rows).
+    const month = /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : today.slice(0, 7);
+    const firstDow = new Date(month + '-01T00:00:00Z').getUTCDay();
+    const gridStart = isoAdd(month + '-01', -firstDow);
+    const gridEnd = isoAdd(gridStart, 41);
+    const monthLabel = new Date(month + '-01T00:00:00Z').toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    const prevMonth = isoAdd(month + '-01', -1).slice(0, 7);
+    const nextMonth = isoAdd(month + '-01', 32).slice(0, 7);
+
+    const lo = gridStart < today ? gridStart : today;
+    const hi = gridEnd > tomorrow ? gridEnd : tomorrow;
+    const evRows = (await query(
+      `SELECT e.*, d.name AS driver_name
+         FROM calendar_events e
+         LEFT JOIN drivers d ON d.id = e.driver_id
+        WHERE e.start_date <= $1 AND COALESCE(e.end_date, e.start_date) >= $2
+        ORDER BY e.start_date, e.id`,
+      [hi, lo]
     )).rows;
-    const missingDocs = docChecklist(ownDocs).filter((c) => !c.doc).map((c) => c.label);
-    // Evidence self-check: recent loads (this + last week, plus anything
-    // not yet returned) and what proof is still missing for each.
-    const recentLoads = await query(
-      `SELECT * FROM loads WHERE driver_id = $1
-         AND (load_date >= $2 OR progress <> 'returned')
-       ORDER BY load_date DESC LIMIT 30`,
-      [scope, lastWsISO]
-    );
-    const counts = await evidenceCounts(recentLoads.rows.map(l => l.id));
-    const evidenceMissing = recentLoads.rows
-      .map(l => ({ load: l, missing: missingFor(l, counts) }))
-      .filter(x => x.missing.length);
+    // Expand each entry across every day it spans.
+    const byDate = {};
+    for (const e of evRows) {
+      const s = calISO(e.start_date);
+      const en = calISO(e.end_date) || s;
+      if (!s) continue;
+      const item = {
+        id: e.id, kind: e.kind, kindLabel: CAL_KIND_LABELS[e.kind] || e.kind,
+        title: e.title, note: e.note,
+        author: e.created_by_name || e.driver_name || '',
+        who: e.driver_name ? e.driver_name.split(' ')[0] : (e.truck_number ? '#' + String(e.truck_number).replace(/^#/, '') : ''),
+      };
+      for (let d = s; d <= en; d = isoAdd(d, 1)) (byDate[d] = byDate[d] || []).push(item);
+    }
+    const weeks = [];
+    for (let w = 0; w < 6; w++) {
+      const row = [];
+      for (let d = 0; d < 7; d++) {
+        const iso = isoAdd(gridStart, w * 7 + d);
+        row.push({ iso, day: Number(iso.slice(8)), inMonth: iso.slice(0, 7) === month, isToday: iso === today, has: !!(byDate[iso] && byDate[iso].length) });
+      }
+      weeks.push(row);
+    }
+    const selDate = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date || '') ? req.query.date : null;
+
+    let notDone = [];
+    const todayDrivers = [];
+    if (scope) {
+      const driver = (await query('SELECT * FROM drivers WHERE id = $1', [scope])).rows[0];
+      if (driver) {
+        notDone = await homeNotDone(driver, today, false);
+        const money = await homeDayMoney(scope, today);
+        const fuel = Number((await query('SELECT COALESCE(SUM(cost),0) AS s FROM fuel WHERE driver_id = $1 AND fuel_date = $2', [scope, today])).rows[0].s) || 0;
+        todayDrivers.push({ driver, lines: money.lines, jobsTotal: money.total, fuel, net: r2(money.total - fuel) });
+      }
+    } else if (admin) {
+      const drivers = (await query('SELECT * FROM drivers ORDER BY name')).rows;
+      for (const driver of drivers) {
+        for (const it of await homeNotDone(driver, today, true)) {
+          notDone.push({ what: it.what, detail: driver.name + ' · ' + it.detail, href: it.href });
+        }
+        const money = await homeDayMoney(driver.id, today);
+        const fuel = Number((await query('SELECT COALESCE(SUM(cost),0) AS s FROM fuel WHERE driver_id = $1 AND fuel_date = $2', [driver.id, today])).rows[0].s) || 0;
+        if (money.lines.length || fuel) {
+          todayDrivers.push({ driver, lines: money.lines, jobsTotal: money.total, fuel, net: r2(money.total - fuel) });
+        }
+      }
+    }
+    const NOT_DONE_CAP = 40;
+    const notDoneMore = Math.max(0, notDone.length - NOT_DONE_CAP);
+    notDone = notDone.slice(0, NOT_DONE_CAP);
+
     return res.render('dashboard', {
-      isAdmin: false, driver,
-      today, todayLoads: todayLoads.rows, todayFuel: todayFuel.rows[0],
-      pendingCount: parseInt(pendingOwn.rows[0].n, 10),
-      expiringCount: expiringOwn.rows.length, expiringDocs: expiringOwn.rows,
-      weekLoadCount: parseInt(weekLoads.rows[0].n, 10), weekFuel: weekFuel.rows[0],
-      safetyDone: parseInt(safetyAck.rows[0].n, 10), safetyTotal: SAFETY_TOPICS.length,
-      thisWeek: thisWeek.rows[0] || null, lastWeek: lastWeek.rows[0] || null,
-      weekStartISO: wsISO, weekEndISO: weISO, lastWeekStartISO: lastWsISO, lastWeekEndISO: lastWeISO,
-      evidenceMissing, stageLabels: STAGE_LABELS, missingDocs,
+      isAdmin: admin,
+      today, tomorrow,
+      todayLabel: fmtDate(new Date(today + 'T00:00:00')),
+      tomorrowLabel: fmtDate(new Date(tomorrow + 'T00:00:00')),
+      notDone, notDoneMore,
+      todayDrivers,
+      todayEntries: byDate[today] || [],
+      tomorrowEntries: byDate[tomorrow] || [],
+      weeks, monthLabel, prevMonth, nextMonth, month,
+      selDate, selEntries: selDate ? (byDate[selDate] || []) : [],
+      selLabel: selDate ? fmtDate(new Date(selDate + 'T00:00:00')) : '',
+      selPast: selDate ? selDate <= today : false,
+      notice: req.query.notice || null,
     });
-  }
-
-  // Admin view: "To check today" + week summary + receipts.
-  const summary = await query(
-    `SELECT COUNT(*) FILTER (WHERE status='confirmed') AS confirmed_n,
-            COUNT(*) FILTER (WHERE status='pending') AS pending_n,
-            COALESCE(SUM(${LOAD_MONEY_SQL}) FILTER (WHERE status='confirmed'),0) AS revenue
-     FROM loads WHERE load_date >= $1 AND load_date <= $2`,
-    [wsISO, weISO]
-  );
-  const fuel = await query(
-    'SELECT COALESCE(SUM(cost),0) AS fuel_cost FROM fuel WHERE fuel_date >= $1 AND fuel_date <= $2',
-    [wsISO, weISO]
-  );
-  const receipts = await query(
-    'SELECT COALESCE(SUM(amount),0) AS total, COUNT(*) AS n FROM receipts WHERE receipt_date >= $1 AND receipt_date <= $2',
-    [wsISO, weISO]
-  );
-  // [home restructure - BEGIN] (Eric's home wireframe, Dec 6, 2026):
-  // last-week mirrors of the three queries above (same SQL, previous
-  // Sun-Sat range) for the This/Last Week Revenue toggle cards, plus
-  // the settlement engine's totals for the three cards the old
-  // dashboard did not carry (Insurance / Driver Pay Total / Company
-  // Net). computeWeek is the Settlement page's own function, so the
-  // cards can never disagree with the settlement. Guarded like the
-  // blocks below: the dashboard must never go down over stat cards.
-  const lastSummary = await query(
-    `SELECT COUNT(*) FILTER (WHERE status='confirmed') AS confirmed_n,
-            COUNT(*) FILTER (WHERE status='pending') AS pending_n,
-            COALESCE(SUM(${LOAD_MONEY_SQL}) FILTER (WHERE status='confirmed'),0) AS revenue
-     FROM loads WHERE load_date >= $1 AND load_date <= $2`,
-    [lastWsISO, lastWeISO]
-  );
-  const lastFuel = await query(
-    'SELECT COALESCE(SUM(cost),0) AS fuel_cost FROM fuel WHERE fuel_date >= $1 AND fuel_date <= $2',
-    [lastWsISO, lastWeISO]
-  );
-  const lastReceipts = await query(
-    'SELECT COALESCE(SUM(amount),0) AS total, COUNT(*) AS n FROM receipts WHERE receipt_date >= $1 AND receipt_date <= $2',
-    [lastWsISO, lastWeISO]
-  );
-  let weekStats = null, lastWeekStats = null;
-  try {
-    const { computeWeek } = require('./settlement');
-    weekStats = await computeWeek(wsISO, null);
-    lastWeekStats = await computeWeek(lastWsISO, null);
   } catch (e) {
-    console.error('dashboard: week stats unavailable -', e.message);
+    console.error('home GET failed:', e);
+    return res.status(500).send('Home failed to load. Please try again.');
   }
-  // [home restructure - END]
-  // [settlement-close design, 2026-12-14; simplified 2026-12-24]
-  // Loads once closed out with evidence_waived are no longer
-  // filtered out here — the Closed-without-evidence box is retired
-  // and they flow through the normal boards (open until confirmed,
-  // gone when settled), per Eric's two-state rule. is_settled rides along for
-  // the split under this query: settled loads leave Pending Loads,
-  // but a delivered load whose empty is still out stays in Pending
-  // Empty even after its week is settled — money closed is not
-  // container returned.
-  const pending = await query(
-    `SELECT l.*, d.name AS driver_name, st.id IS NOT NULL AS is_settled FROM loads l JOIN drivers d ON d.id = l.driver_id
-     ${SETTLED_JOIN}
-     WHERE (l.status = 'pending'
-        OR (l.status = 'confirmed' AND l.progress = 'delivered' AND l.returned_on IS NULL))
-     ORDER BY l.load_date DESC LIMIT 20`
-  );
-  // Pending loads by stage (Eric, 2026-11-30): not one list of loads,
-  // but what is stuck where — loads still moving toward delivery, and
-  // delivered loads whose empty return is still out (shown as
-  // Delivery → Terminal, with the delivered date and how many days
-  // the return has been waiting, so a return never falls through the
-  // cracks). Amounts are per leg: the delivery group shows leg 1,
-  // the return group leg 2. Loads delivered before PAY_LEG_START
-  // were paid in full in their delivery week, so their return row
-  // carries no leg-2 amount. The return group also takes CONFIRMED
-  // loads whose empty is still out (progress 'delivered',
-  // returned_on IS NULL — see the query above): confirmation
-  // settles the money, not the empty, so a confirmed delivered
-  // load belongs here exactly like a pending one
-  // ([schedule-return-fix], Dec 7, 2026).
-  const pendingDelivery = [];
-  const pendingReturns = [];
-  for (const l of pending.rows) {
-    const legs = legAmounts(l);
-    if (l.progress === 'delivered') {
-      const deliveredISO = fmtDate(l.delivered_on || l.load_date) || '';
-      const waitDays = deliveredISO
-        ? Math.max(0, Math.round((new Date(today + 'T00:00:00') - new Date(deliveredISO + 'T00:00:00')) / 86400000))
-        : 0;
-      const parts = deliveryParts(l);
-      pendingReturns.push({
-        load: l, driver_name: l.driver_name,
-        company: parts.company, city: parts.city,
-        deliveredISO, waitDays,
-        leg2: deliveredISO < PAY_LEG_START ? null : legs.leg2,
-      });
-    } else if (!l.is_settled) {
-      // [settlement-close design, 2026-12-14] Settled loads leave
-      // Pending Loads (결재됨 = 보드에서 사라짐). Delivered loads
-      // above stay in Pending Empty regardless of settlement —
-      // see the note on the pending query.
-      pendingDelivery.push({ load: l, driver_name: l.driver_name, leg1: legs.leg1, total: legs.total });
-    }
-  }
-  pendingReturns.sort((a, b) => a.deliveredISO.localeCompare(b.deliveredISO));
-  const idleDrivers = await query(
-    `SELECT d.* FROM drivers d WHERE d.active = TRUE
-       AND NOT EXISTS (SELECT 1 FROM loads l WHERE l.driver_id = d.id AND l.load_date = $1)
-     ORDER BY d.name`,
-    [today]
-  );
-  const expiringDocs = await query(
-    `SELECT doc.*, d.name AS driver_name FROM documents doc JOIN drivers d ON d.id = doc.driver_id
-     WHERE doc.expires_on IS NOT NULL AND doc.expires_on <= CURRENT_DATE + 60
-     ORDER BY doc.expires_on ASC LIMIT 20`
-  );
-
-  // [maint-schedule dashboard block - BEGIN]
-  // Maintenance schedule surfacing (Dec 4, 2026): items overdue or
-  // due within 14 days — the schedule board's threshold. Items with
-  // no last-done date ("not recorded yet") deliberately stay off the
-  // dashboard; they are a one-time seeding chore on the board.
-  // Guarded with try/catch: the dashboard must never go down because
-  // the schedule table is missing (e.g. this file lands before the
-  // schema append) or the query fails — it just shows no block.
-  let maintDue = [];
-  try {
-    const MS = require('../lib/maint-schedule');
-    const maintRows = (await query(
-      'SELECT * FROM maintenance_schedule WHERE active = TRUE AND last_done IS NOT NULL ORDER BY truck_number, id'
-    )).rows;
-    maintRows.forEach((r) => {
-      const item = MS.decorate({
-        truck_number: r.truck_number,
-        item_key: r.item_key,
-        item_name: r.item_name,
-        interval_months: r.interval_months,
-        last_done: MS.isoOf(r.last_done, toISODate),
-      }, today);
-      if (item.status === 'overdue' || item.status === 'due') maintDue.push(item);
-    });
-    maintDue.sort((a, b) => (a.next_due < b.next_due ? -1 : a.next_due > b.next_due ? 1 : 0));
-  } catch (e) {
-    console.error('dashboard: maintenance schedule unavailable -', e.message);
-    maintDue = [];
-  }
-  // [maint-schedule dashboard block - END]
-  const mpgFlags = await query(
-    `SELECT s.*, d.name AS driver_name
-     FROM (SELECT DISTINCT ON (driver_id) * FROM settlements
-           ORDER BY driver_id, week_start DESC) s
-     JOIN drivers d ON d.id = s.driver_id
-     WHERE s.mpg IS NOT NULL AND s.mpg < 6.0
-     ORDER BY d.name`
-  );
-  const recentAll = await query(
-    `SELECT l.*, d.name AS driver_name, st.id IS NOT NULL AS is_settled FROM loads l JOIN drivers d ON d.id = l.driver_id
-     ${SETTLED_JOIN}
-     WHERE l.load_date >= CURRENT_DATE - 21 AND l.progress IN ('picked', 'delivered', 'returned')
-     ORDER BY l.load_date DESC LIMIT 60`
-  );
-  const allCounts = await evidenceCounts(recentAll.rows.map(l => l.id));
-  const missingEvidenceAll = recentAll.rows
-    .map(l => ({ ...checklistRow(l, l.driver_name, allCounts), missing: missingFor(l, allCounts) }))
-    .filter(x => x.missing.length);
-  // [settlement-close design, 2026-12-14] Settled loads leave the
-  // active missing-evidence list. Their rows are history: the view
-  // renders them collapsed behind the "더보기 — 이전 주 보기"
-  // control in the Pending PODs block (the waived-more pattern) —
-  // folded away, never deleted, one click to review.
-  const missingEvidence = missingEvidenceAll.filter(x => !x.load.is_settled).slice(0, 20);
-  const settledHistory = missingEvidenceAll.filter(x => x.load.is_settled).slice(0, 20);
-  // [driver-schedule-today - BEGIN] (Dec 7, 2026): the Driver
-  // Schedule is TODAY's work board — one row per active driver —
-  // not the last-3-weeks load list it started as. A driver's tasks
-  // today are:
-  //   (a) loads dated today (any status; loads are hard-deleted,
-  //       so there is no deleted status to exclude),
-  //   (b) earlier loads still in flight (progress 'scheduled' or
-  //       'picked') — the delivery is still owed today, e.g. a
-  //       Friday load-out held for a Monday delivery; visit rows
-  //       (job_type 'in_out_empty') are excluded — they are not
-  //       delivery tasks, and a settled visit row must not sit on
-  //       the board, and
-  //   (c) loads delivered before today whose empty is still out —
-  //       progress 'delivered' with no return stamped
-  //       (returned_on IS NULL), WHATEVER the status: the exact
-  //       outstanding-empty predicate the Pending Empty block
-  //       above uses. Confirmation settles a load's money, not
-  //       its empty — a confirmed delivered load whose empty is
-  //       still out keeps its return task here
-  //       ([schedule-return-fix], Dec 7, 2026); the return is
-  //       today's task.
-  // A driver with no task gets one placeholder row, so the board
-  // always shows the whole roster. Rows follow the roster order
-  // (the same active-drivers query as the Drivers roster below);
-  // a driver's tasks are ordered by load_date.
-  const schedRoster = (await query("SELECT * FROM drivers WHERE active = TRUE ORDER BY name")).rows;
-  // [settlement-close design, 2026-12-14; simplified 2026-12-24]
-  // One exclusion wraps the three task branches below: settled
-  // loads (결재됨: once the load's week is closed, its return task
-  // is watched on Pending Empty, the physical checklist — not
-  // here). The old waived-loads exclusion retired with the
-  // Closed-without-evidence box.
-  const schedLoads = (await query(
-    `SELECT l.*, d.name AS driver_name FROM loads l JOIN drivers d ON d.id = l.driver_id
-     ${SETTLED_JOIN}
-     WHERE (l.load_date = $1
-        OR (l.load_date < $1 AND l.progress IN ('scheduled', 'picked')
-            AND COALESCE(l.job_type, 'standard') <> 'in_out_empty')
-        OR (l.progress = 'delivered' AND l.returned_on IS NULL
-            AND COALESCE(l.delivered_on, l.load_date)::date < $1::date))
-       AND st.id IS NULL
-     ORDER BY l.load_date, l.id`,
-    [today]
-  )).rows;
-  const schedCounts = await evidenceCounts(schedLoads.map(l => l.id));
-  const schedByDriver = {};
-  schedLoads.forEach(l => {
-    if (!schedByDriver[l.driver_id]) schedByDriver[l.driver_id] = [];
-    schedByDriver[l.driver_id].push(l);
-  });
-  const [tY, tM, tD] = today.split('-');
-  const todayLabel = parseInt(tM, 10) + '/' + parseInt(tD, 10) + '/' + tY;
-  const scheduleRows = [];
-  schedRoster.forEach(d => {
-    const tasks = schedByDriver[d.id] || [];
-    if (!tasks.length) {
-      scheduleRows.push({
-        load: null, driver_name: d.name, company: '', city: '',
-        checks: { load_out: 'na', pod: 'na', empty_in: 'na' },
-        placeholder: true, date_label: todayLabel,
-      });
-    } else {
-      tasks.forEach(l => scheduleRows.push(checklistRow(l, l.driver_name, schedCounts)));
-    }
-  });
-  const scheduleDrivers = schedRoster.length;
-  // [driver-schedule-today - END]
-  // The Closed-without-evidence box is retired (Eric, 2026-12-24):
-  // loads once closed out with evidence_waived now flow through the
-  // normal boards above like any other load — open until confirmed,
-  // gone when settled. The flag stays on old rows as history only.
-  const vehicleRows = (await query('SELECT truck_number, vin, plate FROM vehicles')).rows;
-  const vehicleMap = {};
-  vehicleRows.forEach((v) => { const k = String(v.truck_number || '').replace(/#/g, '').trim(); if (!vehicleMap[k] || v.vin) vehicleMap[k] = v; });
-  const siteMessages = (await query(
-    "SELECT * FROM contact_messages ORDER BY (status = 'new') DESC, created_at DESC LIMIT 10"
-  )).rows;
-  const drivers = await query("SELECT * FROM drivers WHERE active = TRUE ORDER BY name");
-  // [dash-evidence pane - BEGIN] (Dec 5, 2026, Eric's checklist
-  // layout): full evidence items + change history for the loads in
-  // the two evidence tables, so each row's View pane (facts,
-  // evidence, Story Timeline, edit) renders on the dashboard
-  // itself. Guarded: the dashboard must never go down over this.
-  let paneLoads = {}, paneEvidence = {}, paneChanges = {}, paneTrucks = [];
-  try {
-    // [home restructure] The pane also serves the Driver Schedule and
-    // the Pending Loads / Pending Empty rows, so their loads join the
-    // pane set (same queries, wider ANY($1) list).
-    const paneIds = [...new Set([...missingEvidence.map(x => x.load.id), ...recentAll.rows.map(l => l.id), ...pending.rows.map(l => l.id), ...scheduleRows.filter(x => x.load).map(x => x.load.id)])];
-    [...missingEvidence].forEach(x => { paneLoads[x.load.id] = x.load; });
-    recentAll.rows.forEach(l => { if (!paneLoads[l.id]) paneLoads[l.id] = l; });
-    pending.rows.forEach(l => { if (!paneLoads[l.id]) paneLoads[l.id] = l; });
-    scheduleRows.forEach(x => { if (x.load && !paneLoads[x.load.id]) paneLoads[x.load.id] = x.load; });
-    if (paneIds.length) {
-      const ev = await query('SELECT id, load_id, stage, extracted, created_at FROM load_evidence WHERE load_id = ANY($1) ORDER BY created_at', [paneIds]);
-      for (const row of ev.rows) {
-        if (!paneEvidence[row.load_id]) paneEvidence[row.load_id] = { load_out: 0, pod: 0, empty_in: 0, detention: 0, other: 0, dispatch: 0, load_in: 0, empty_out: 0, ow: false, items: [] };
-        paneEvidence[row.load_id][row.stage] = (paneEvidence[row.load_id][row.stage] || 0) + 1;
-        if (row.extracted && row.extracted.overweight) paneEvidence[row.load_id].ow = true;
-        paneEvidence[row.load_id].items.push(row);
-      }
-      const ch = await query('SELECT * FROM load_changes WHERE load_id = ANY($1) ORDER BY created_at DESC', [paneIds]);
-      for (const row of ch.rows) {
-        if (!paneChanges[row.load_id]) paneChanges[row.load_id] = [];
-        if (paneChanges[row.load_id].length < 30) paneChanges[row.load_id].push(row);
-      }
-    }
-    paneTrucks = (await query("SELECT truck_number FROM (SELECT regexp_replace(truck_number, '^#', '') AS truck_number FROM vehicles UNION SELECT regexp_replace(truck_number, '^#', '') FROM drivers WHERE truck_number IS NOT NULL AND truck_number <> '') t WHERE truck_number <> '' ORDER BY truck_number")).rows.map(r => r.truck_number);
-  } catch (e) { console.error('dashboard: evidence pane data unavailable -', e.message); }
-  // [dash-evidence pane - END]
-  return res.render('dashboard', {
-    isAdmin: true,
-    today,
-    weekStartISO: wsISO, weekEndISO: weISO,
-    summary: summary.rows[0], fuelCost: parseFloat(fuel.rows[0].fuel_cost),
-    receiptsTotal: parseFloat(receipts.rows[0].total),
-    pending: pending.rows, drivers: drivers.rows,
-    idleDrivers: idleDrivers.rows, expiringDocs: expiringDocs.rows, mpgFlags: mpgFlags.rows,
-    maintDue,
-    missingEvidence, settledHistory, stageLabels: STAGE_LABELS, siteMessages, vehicleMap,
-    scheduleRows, scheduleDrivers, weekStats, lastWeekStats,
-    lastSummary: lastSummary.rows[0], lastFuelCost: parseFloat(lastFuel.rows[0].fuel_cost),
-    lastReceiptsTotal: parseFloat(lastReceipts.rows[0].total), lastReceiptsCount: parseInt(lastReceipts.rows[0].n, 10),
-    receiptsCount: parseInt(receipts.rows[0].n, 10),
-    paneLoads, paneEvidence, paneChanges, paneTrucks,
-    deliveryParts, pendingDelivery, pendingReturns,
-  });
 });
 
 router.get('/more', requireLogin, (req, res) => {

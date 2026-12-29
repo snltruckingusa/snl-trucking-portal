@@ -16,6 +16,7 @@ const multer = require('multer');
 const { query } = require('../db');
 const { requireLogin, scopedDriverId, isAdmin, num, toISODate } = require('../lib/helpers');
 const { vehicleChecklist } = require('../lib/checklists');
+const { expiryRequiredVehicle } = require('../lib/completeness');
 
 const router = express.Router();
 
@@ -198,6 +199,13 @@ router.post('/vehicle-docs/upload', requireLogin, uploadMem.single('file'), asyn
   if (scope && (category === 'registration' || category === 'annual_inspection') && !expiresOn) {
     return res.redirect('/mytruck?notice=' + encodeURIComponent('Please enter the expiry date printed on the document — the checklist needs it to track renewal.'));
   }
+  // Expiry rule (overhaul, Eric, Dec 29, 2026): an owner's upload
+  // lands confirmed at once, so an expiry-carrying truck document
+  // cannot be saved as complete without its expiry date.
+  if (!scope && expiryRequiredVehicle(category) && !expiresOn) {
+    return res.redirect('/mytruck?truck=' + encodeURIComponent(truck) + '&notice=' + encodeURIComponent(
+      'Expiry date required — this document type cannot be saved as complete without its expiry date. Nothing was saved.'));
+  }
   await query(
     `INSERT INTO vehicle_docs (truck_number, category, original_name, mime_type, size_bytes, file_data, expires_on, status, uploaded_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
@@ -240,6 +248,14 @@ router.post('/vehicle', requireLogin, async (req, res) => {
 
 router.post('/vehicle-docs/:id/confirm', requireLogin, async (req, res) => {
   if (!isAdmin(req)) return res.status(403).send('Forbidden.');
+  // Expiry rule (overhaul, Eric, Dec 29, 2026): confirming closes
+  // the document as complete — an expiry-carrying type cannot be
+  // confirmed without an expiry date on the row.
+  const cur = (await query('SELECT * FROM vehicle_docs WHERE id = $1', [req.params.id])).rows[0];
+  if (cur && expiryRequiredVehicle(cur.category) && !cur.expires_on) {
+    return res.redirect('/mytruck?truck=' + encodeURIComponent(cur.truck_number) + '&notice=' + encodeURIComponent(
+      'Expiry date required — this document type cannot be confirmed without an expiry date. Nothing was changed.'));
+  }
   const r = await query(
     "UPDATE vehicle_docs SET status = 'confirmed' WHERE id = $1 RETURNING truck_number",
     [req.params.id]

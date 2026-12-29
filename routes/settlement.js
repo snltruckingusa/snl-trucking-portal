@@ -400,8 +400,51 @@ router.get('/', requireLogin, async (req, res) => {
   } catch (e) { confirms = {}; }
   const prevWeek = toISODate(addDays(data.weekStart, -7));
   const nextWeek = toISODate(addDays(data.weekStart, 7));
+  // Per-day grid for the top of the Pay page (overhaul, Eric,
+  // Dec 29, 2026) — DISPLAY ONLY, from the same counted entries
+  // computeWeek just produced: earned = counted leg entries by
+  // entry_date + approved prepulls by work_date; fuel = the fuel
+  // table by fuel_date. Week totals tie to the row's revenue and
+  // fuelCost by construction.
+  const dayGrid = [];
+  const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  for (const r of data.rows) {
+    const days = [];
+    for (let i = 0; i < 7; i++) {
+      const dISO = toISODate(addDays(data.weekStart, i));
+      days.push({ iso: dISO, dow: DOW[i], label: dISO.slice(5), earned: 0, fuel: 0 });
+    }
+    const byISO = {};
+    days.forEach((d) => { byISO[d.iso] = d; });
+    for (const e of (r.loads || [])) {
+      if (byISO[e.entry_date]) byISO[e.entry_date].earned += loadTotal(e);
+    }
+    const ppd = await query(
+      "SELECT work_date, COALESCE(SUM(amount),0) AS s FROM prepulls WHERE driver_id = $1 AND status = 'approved' AND work_date >= $2 AND work_date <= $3 GROUP BY work_date",
+      [r.driver.id, data.weekStartISO, data.weekEndISO]
+    );
+    for (const p of ppd.rows) {
+      const k = toISODate(new Date(p.work_date));
+      if (byISO[k]) byISO[k].earned += parseFloat(p.s);
+    }
+    const fd = await query(
+      'SELECT fuel_date, COALESCE(SUM(cost),0) AS s FROM fuel WHERE driver_id = $1 AND fuel_date >= $2 AND fuel_date <= $3 GROUP BY fuel_date',
+      [r.driver.id, data.weekStartISO, data.weekEndISO]
+    );
+    for (const f of fd.rows) {
+      const k = toISODate(new Date(f.fuel_date));
+      if (byISO[k]) byISO[k].fuel += parseFloat(f.s);
+    }
+    let earnedTotal = 0, fuelTotal = 0;
+    for (const d of days) {
+      d.earned = Math.round(d.earned * 100) / 100;
+      d.fuel = Math.round(d.fuel * 100) / 100;
+      earnedTotal += d.earned; fuelTotal += d.fuel;
+    }
+    dayGrid.push({ driver: r.driver, days, earnedTotal: Math.round(earnedTotal * 100) / 100, fuelTotal: Math.round(fuelTotal * 100) / 100 });
+  }
   res.render('settlement', {
-    ...data, prevWeek, nextWeek,
+    ...data, prevWeek, nextWeek, dayGrid,
     isAdmin: isAdmin(req), scopedDriverId: scope, confirms,
   });
 });

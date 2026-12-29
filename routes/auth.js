@@ -39,7 +39,10 @@ router.post('/login', async (req, res) => {
     if (user.role === 'mechanic') return res.redirect('/mechanic');
     if (user.role === 'cpa') return res.redirect('/cpa');
     if (user.role === 'eld') return res.redirect('/dvir');
-    if (user.role === 'driver') return res.redirect('/day');
+    // Landing (overhaul, Eric, Dec 29, 2026): Home is the front
+    // door for EVERYONE — drivers land on Home too, with its big
+    // "Start Today's Work" button into Day Flow.
+    if (user.role === 'driver') return res.redirect('/');
     return res.redirect('/');
   } catch (err) {
     console.error('[auth] login error:', err.message);

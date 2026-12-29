@@ -21,6 +21,7 @@ const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
 const { query } = require('../db');
 const { requireLogin, scopedDriverId, isAdmin, toISODate } = require('../lib/helpers');
 const { docChecklist, profileChecklist, contractChain, isSignableCategory } = require('../lib/checklists');
+const { expiryRequiredDoc } = require('../lib/completeness');
 
 const router = express.Router();
 
@@ -180,6 +181,15 @@ router.post('/upload', requireLogin, uploadMem.single('file'), async (req, res) 
     ? req.body.expires_on : null;
   const category = CATEGORIES[req.body.category] ? req.body.category : 'other';
   const status = scope ? 'pending' : 'confirmed';
+  // Expiry rule (overhaul, Eric, Dec 29, 2026): a document type
+  // that carries an expiry date can no longer be SAVED AS COMPLETE
+  // without that date. An owner's upload lands confirmed at once,
+  // so it is blocked here; a driver's upload lands pending and is
+  // blocked at confirm time (below) until the date is on the row.
+  if (!scope && expiryRequiredDoc(category) && !expiresOn) {
+    return res.redirect('/documents?driver_id=' + driver_id + '&notice=' + encodeURIComponent(
+      'Expiry date required — this document type cannot be saved as complete without its expiry date. Nothing was saved.'));
+  }
   try {
     // Duplicate-upload guard (Eric, 2026-11-28) — DRIVER uploads only;
     // the owner's uploads are unchanged. If this category already has a
@@ -225,6 +235,19 @@ router.post('/upload', requireLogin, uploadMem.single('file'), async (req, res) 
 
 router.post('/:id/confirm', requireLogin, async (req, res) => {
   if (!isAdmin(req)) return res.status(403).send('Forbidden.');
+  // Expiry rule (overhaul, Eric, Dec 29, 2026): confirming IS
+  // closing a document as complete — an expiry-carrying type
+  // cannot be confirmed without an expiry date on the row (the
+  // review form's date field counts). Blocked, nothing changes.
+  const cur = (await query('SELECT * FROM documents WHERE id = $1', [req.params.id])).rows[0];
+  if (!cur) return res.redirect('/documents');
+  const formExp = req.body && 'expires_on' in req.body && /^\d{4}-\d{2}-\d{2}$/.test(req.body.expires_on || '')
+    ? req.body.expires_on : null;
+  const effectiveExp = formExp || (cur.expires_on ? String(cur.expires_on).slice(0, 10) : null);
+  if (expiryRequiredDoc(cur.category) && !effectiveExp) {
+    return res.redirect('/documents?driver_id=' + cur.driver_id + '&notice=' + encodeURIComponent(
+      'Expiry date required — this document type cannot be confirmed without an expiry date. Nothing was changed.'));
+  }
   let r;
   if (req.body && 'expires_on' in req.body) {
     // The review form carries a date field: drivers often upload a card
@@ -243,6 +266,15 @@ router.post('/:id/confirm', requireLogin, async (req, res) => {
 router.post('/:id/expiry', requireLogin, async (req, res) => {
   if (!isAdmin(req)) return res.status(403).send('Forbidden.');
   const exp = req.body.expires_on && /^\d{4}-\d{2}-\d{2}$/.test(req.body.expires_on) ? req.body.expires_on : null;
+  // Expiry rule: the date cannot be CLEARED off a confirmed
+  // expiry-carrying document — that would silently un-complete it.
+  if (!exp) {
+    const cur = (await query('SELECT * FROM documents WHERE id = $1', [req.params.id])).rows[0];
+    if (cur && cur.status === 'confirmed' && expiryRequiredDoc(cur.category)) {
+      return res.redirect('/documents?driver_id=' + cur.driver_id + '&notice=' + encodeURIComponent(
+        'Expiry date required — a confirmed document of this type must keep its expiry date. Nothing was changed.'));
+    }
+  }
   const r = await query('UPDATE documents SET expires_on = $2 WHERE id = $1 RETURNING driver_id', [req.params.id, exp]);
   const back = r.rows.length ? '?driver_id=' + r.rows[0].driver_id : '';
   res.redirect('/documents' + back + (back ? '&' : '?') + 'notice=' + encodeURIComponent('Expiry date saved.'));

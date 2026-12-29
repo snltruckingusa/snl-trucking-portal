@@ -218,6 +218,9 @@ router.post('/', requireLogin, async (req, res) => {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
       [start, end === start ? null : end, kind, driver_id, truck_number, title, note, createdByName, createdByDriverId]
     );
+    // Added from Home's Calendar box: return to Home on that date
+    // instead of landing on the standalone calendar page.
+    if (req.body.from === 'home') return res.redirect('/?month=' + start.slice(0, 7) + '&date=' + start);
     res.redirect('/calendar?m=' + start.slice(0, 7));
   } catch (err) {
     console.error('[calendar] POST failed:', err);
