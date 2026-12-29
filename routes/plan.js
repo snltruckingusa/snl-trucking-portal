@@ -64,10 +64,10 @@ function computeProgress(targetAmount, actualTotal, planYear, today) {
 // bank data — read-only here; the plan itself stays private). Expense
 // categories fold into the five groups the owner watches.
 const FLOW_GROUPS = [
-  { key: 'driver', label: '기사 페이 (Driver Pay)', cats: ['Driver Pay'] },
-  { key: 'fuel', label: '주유 (Fuel)', cats: ['Fuel', 'Fuel (TCS prepaid)'] },
-  { key: 'insurance', label: '보험 (Insurance)', cats: ['Insurance'] },
-  { key: 'maint', label: '정비 (Repairs & Parts)', cats: ['Repairs & Maintenance', 'Parts & Supplies'] },
+  { key: 'driver', label: 'Driver Pay', cats: ['Driver Pay'] },
+  { key: 'fuel', label: 'Fuel', cats: ['Fuel', 'Fuel (TCS prepaid)'] },
+  { key: 'insurance', label: 'Insurance', cats: ['Insurance'] },
+  { key: 'maint', label: 'Repairs & Parts', cats: ['Repairs & Maintenance', 'Parts & Supplies'] },
 ];
 function groupExpenses(catRows) {
   const groups = FLOW_GROUPS.map((g) => ({ key: g.key, label: g.label, total: 0 }));
@@ -76,7 +76,7 @@ function groupExpenses(catRows) {
     const idx = FLOW_GROUPS.findIndex((g) => g.cats.includes(r.category));
     if (idx >= 0) groups[idx].total += r.total; else other += r.total;
   }
-  groups.push({ key: 'other', label: '기타 (Other)', total: other });
+  groups.push({ key: 'other', label: 'Other', total: other });
   return groups;
 }
 
