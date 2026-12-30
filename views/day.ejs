@@ -70,18 +70,27 @@
   .w-btn.cancel { color:#b03a2e; border-color:#ecc5c0; }
   .w-btn.confirm { background:#e06a12; border-color:#e06a12; color:#fff; padding:12px 24px; font-size:15px; }
   .w-check { display:flex; align-items:center; gap:10px; border-radius:9px; padding:10px 12px; margin-top:9px;
-    background:#f2f5f7; border:1px solid #d5dce3; }
+    background:#f2f5f7; border:1px solid #d5dce3; flex-wrap:wrap; }
   .w-check .box { width:22px; height:22px; border-radius:6px; flex:0 0 22px; display:flex; align-items:center; justify-content:center;
     font-size:14px; font-weight:800; background:#fff; border:1.5px solid #b9c4cf; color:#8fa3af; }
-  .w-check .ct { font-size:14px; font-weight:700; }
-  .w-check .when { margin-left:auto; font-size:12px; color:#5a6d7a; text-align:right; }
+  /* Narrow-screen floor (Eric, 2026-12-30): the text column and the
+     action form each keep a real minimum width and wrap onto their
+     own line instead of crushing to min-content — under Chrome's
+     per-character line breaking the old row collapsed the title to
+     one character per line and the button to an untappable sliver. */
+  .w-check .ct-wrap { flex:1 1 150px; min-width:0; }
+  .w-check .ct { font-size:14px; font-weight:700; flex:1 1 120px; min-width:0; word-break:keep-all; }
+  .w-check .when { flex:1 1 120px; min-width:0; font-size:12px; color:#5a6d7a; text-align:right; }
   .w-check.is-done { background:#e7f6ec; border-color:#bfe0cb; }
   .w-check.is-done .box { background:#2e9e57; border-color:#2e9e57; color:#fff; }
   .w-check.is-done .ct { color:#1e5c36; }
   .w-check.is-done .when { color:#4c7a5c; }
   .w-check.is-action { background:#fdecec; border-color:#e08a8a; }
-  .w-check form { margin-left:auto; }
-  .w-check .btn-big { margin-top:0; padding:12px 18px; font-size:16px; width:auto; }
+  .w-check form { flex:1 1 150px; min-width:0; }
+  .w-check .btn-big { margin-top:0; padding:12px 18px; font-size:16px; width:100%; word-break:keep-all; }
+  /* A check that cannot be completed in this state is a plain note,
+     never a dead checkbox (Eric, 2026-12-30). */
+  .w-check.is-note { background:#f2f5f7; border-color:#d5dce3; font-size:13px; color:#5a6d7a; }
   .w-field label { display:block; font-size:12px; font-weight:600; color:#5a6d7a; margin-bottom:5px; }
   .w-field input, .w-field select { width:100%; box-sizing:border-box; }
   .daynav-today.active { background:#12222f; color:#fff; border-color:#12222f; }
@@ -315,18 +324,14 @@
             <% } else if (erState === 'action') { %>
             <div class="w-check is-action">
               <div class="box"></div>
-              <div><div class="ct">Empty Return check point</div>
-              <div class="notice">Empty <b><%= l.empty_container %></b> (<%= fmtDate(em.load_date) %> <%= em.delivery || '' %> load) — if you returned it to the terminal, one tap is enough. No photo needed. Your details above are saved first.</div></div>
+              <div class="ct-wrap"><div class="ct">Empty Return check point</div>
+              <div class="notice">Empty <b><%= l.empty_container %></b> (<%= fmtDate(em.load_date) %> <%= em.delivery || '' %>) — one tap if you returned it. No photo needed.</div></div>
               <form method="POST" action="/loads/<%= em.id %>/empty-in" class="js-checkpoint" data-save-form="<%= odForm %>">
                 <button class="btn-big" type="submit">Empty Return Check</button>
               </form>
             </div>
             <% } else { %>
-            <div class="w-check">
-              <div class="box"></div>
-              <div class="ct">Empty Return check point</div>
-              <div class="when"><% if (erState === 'skip-none') { %>This order has no empty to return first.<% } else if (erState === 'skip-unlinked') { %>Empty <%= l.empty_container %> was not linked to an earlier load automatically — submit it in the “+ Extra Empty Return” box below.<% } else if (erState === 'wait') { %>The load for empty <%= l.empty_container %> (<%= fmtDate(em.load_date) %>) is still in progress — the return check comes after that.<% } else { %>Opens when Create Order is confirmed.<% } %></div>
-            </div>
+            <div class="w-check is-note"><span><% if (erState === 'skip-none') { %>No empty to return first.<% } else if (erState === 'skip-unlinked') { %>Empty <b><%= l.empty_container %></b> — not linked to an earlier load. Use + Extra Empty Return below.<% } else if (erState === 'wait') { %>The earlier load is still in progress — the return check comes after it.<% } else { %>Opens when Create Order is confirmed.<% } %></span></div>
             <% } %>
           </div>
 
@@ -345,18 +350,13 @@
             <% } else if (loAction) { %>
             <div class="w-check is-action">
               <div class="box"></div>
-              <div><div class="ct">Load-Out check point</div>
-              <div class="notice">Check the container number, type the weight and size below, then tap — your details are saved first, then pickup is confirmed. No photo needed.</div></div>
+              <div class="ct-wrap"><div class="ct">Load-Out check point</div></div>
               <form method="POST" action="/loads/<%= l.id %>/load-out" class="js-checkpoint" data-save-form="<%= odForm %>">
                 <button class="btn-big" type="submit">Load-Out Check</button>
               </form>
             </div>
             <% } else { %>
-            <div class="w-check">
-              <div class="box"></div>
-              <div class="ct">Load-Out check point</div>
-              <div class="when">Opens when the earlier steps are confirmed.</div>
-            </div>
+            <div class="w-check is-note"><span>Opens when the earlier steps are confirmed.</span></div>
             <% } %>
           </div>
 
@@ -368,7 +368,7 @@
               <% if (l.size && !['20','40','40RF'].includes(String(l.size).toUpperCase())) { %><option value="<%= l.size %>" selected><%= l.size %></option><% } %>
             </select></div>
           </div>
-          <span class="notice">Overweight is figured automatically from the weight you enter (20ft 39,000 lb · 40ft 45,000 lb · 40 Reefer 44,000 lb).</span>
+          <span class="notice">Overweight is automatic — 20ft 39,000 lb · 40ft 45,000 lb · 40 Reefer 44,000 lb.</span>
 
           <div class="w-field"><label>Delivery location (city)</label><input form="<%= odForm %>" name="delivery" value="<%= l.delivery || '' %>"></div>
           <% if (l.d_company || l.d_address || l.notes) { %><div class="notice"><% if (l.d_company) { %>Company name: <%= l.d_company %><br><% } %><% if (l.d_address) { %>Address: <%= l.d_address %><br><% } %><% if (!l.d_company && !l.d_address && l.notes) { %><%= l.notes %><% } %></div><% } %>
@@ -661,9 +661,33 @@
         var df = document.getElementById(f.getAttribute('data-save-form'));
         if (!df) return;
         e.preventDefault();
-        fetch(df.action, { method: 'POST', body: new FormData(df), credentials: 'same-origin' })
+        // The save MUST go urlencoded, never as FormData: FormData
+        // sends multipart/form-data, and POST /loads/:id/edit has no
+        // multipart parser — the body arrived empty, NULL hit the
+        // UPDATE, and the unguarded handler took the whole server
+        // down (Eric's 502, 2026-12-30). URLSearchParams over the
+        // same FormData carries the identical fields in the encoding
+        // the endpoint actually parses.
+        fetch(df.action, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams(new FormData(df)).toString(),
+          credentials: 'same-origin'
+        })
           .catch(function () {})
           .then(function () { f.submit(); });
+      });
+    });
+    // The whole pink check block is the tap target, not just its
+    // button (Eric, 2026-12-30: tapping the block / the checkbox
+    // square did nothing). A tap anywhere on an action block submits
+    // its check form; taps on the button itself submit natively.
+    document.querySelectorAll('.w-check.is-action').forEach(function (blk) {
+      blk.style.cursor = 'pointer';
+      blk.addEventListener('click', function (e) {
+        if (e.target.closest('button, a, input, select, textarea, label')) return;
+        var f = blk.querySelector('form.js-checkpoint');
+        if (f) f.requestSubmit();
       });
     });
   })();
