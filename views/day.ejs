@@ -661,6 +661,12 @@
         var df = document.getElementById(f.getAttribute('data-save-form'));
         if (!df) return;
         e.preventDefault();
+        if (f.dataset.sent) return;
+        f.dataset.sent = '1';
+        // Acknowledge the tap at once: a driver who sees nothing
+        // happen reads the button as broken.
+        var btn = f.querySelector('button[type="submit"]');
+        if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
         // The save MUST go urlencoded, never as FormData: FormData
         // sends multipart/form-data, and POST /loads/:id/edit has no
         // multipart parser — the body arrived empty, NULL hit the
@@ -668,14 +674,39 @@
         // down (Eric's 502, 2026-12-30). URLSearchParams over the
         // same FormData carries the identical fields in the encoding
         // the endpoint actually parses.
+        //
+        // The save is best-effort with a hard 10-second cap, and the
+        // check submits either way. Before this cap, a save fetch
+        // that never settled — the server restarting for a deploy,
+        // or a request hung server-side — swallowed the tap
+        // entirely: no submit, no message, the step "did nothing"
+        // (Eric, 2026-12-30). A dead save must never eat the tap;
+        // the check endpoints are guarded server-side, and the typed
+        // values stay on the reloaded page to re-save.
+        var ctl = ('AbortController' in window) ? new AbortController() : null;
+        var timer = ctl ? setTimeout(function () { ctl.abort(); }, 10000) : null;
         fetch(df.action, {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams(new FormData(df)).toString(),
-          credentials: 'same-origin'
+          credentials: 'same-origin',
+          signal: ctl ? ctl.signal : undefined
         })
-          .catch(function () {})
-          .then(function () { f.submit(); });
+          .then(function (resp) {
+            if (timer) clearTimeout(timer);
+            // Session gone (a restart wipes the in-memory sessions):
+            // the save landed on the login page. Go there visibly
+            // instead of posting the check into a dead session.
+            if (resp && resp.redirected && /\/login/.test(resp.url || '')) {
+              window.location = '/login';
+              return;
+            }
+            f.submit();
+          })
+          .catch(function () {
+            if (timer) clearTimeout(timer);
+            f.submit();
+          });
       });
     });
     // The whole pink check block is the tap target, not just its
