@@ -712,7 +712,28 @@ router.get('/', requireLogin, async (req, res) => {
 // with the dispatch parser: empty container number only for the return
 // leg, load container + delivery CITY for the load leg. A gate ticket /
 // POD photo keeps the original ticket parser.
-router.post('/ocr', requireLogin, upload.single('ticket'), async (req, res) => {
+router.post('/ocr', requireLogin, (req, res) => {
+  upload.single('ticket')(req, res, async (err) => {
+    const back = req.get('Referrer') || '/loads/new';
+    const sep = back.includes('?') ? '&' : '?';
+    if (err) {
+      console.error('order photo upload failed:', err.message);
+      const msg = err.code === 'LIMIT_FILE_SIZE'
+        ? 'That photo is too large (over 10 MB) — retake it at a smaller size, then tap Register Order again.'
+        : 'That file could not be uploaded — pick the photo and tap Register Order again.';
+      return res.redirect(back + sep + 'notice=' + encodeURIComponent(msg));
+    }
+    try {
+      await ocrUpload(req, res);
+    } catch (e) {
+      console.error('order OCR filing failed:', e);
+      if (res.headersSent) return;
+      return res.redirect(back + sep + 'notice=' + encodeURIComponent('That upload failed — please try again.'));
+    }
+  });
+});
+
+async function ocrUpload(req, res) {
   if (!req.file) return res.redirect('/loads/new');
   const photoPath = '/uploads/tickets/' + req.file.filename;
   const { text, ok } = await ocrImage(req.file.path);
@@ -764,7 +785,7 @@ router.post('/ocr', requireLogin, upload.single('ticket'), async (req, res) => {
     ocr: { ...extracted, ticket_photo: photoPath },
     ocrNotice: notice, notice: null,
   });
-});
+}
 
 // Insert one load row from Add-form fields — the single create path,
 // shared by POST /loads and the terminal-visit entry below, so a load
@@ -1280,7 +1301,40 @@ async function advanceFromPod(load) {
 
 // Attach an evidence photo to a load at any time (a stage the driver
 // already passed, a substitute return/prepull ticket, and so on).
-router.post('/:id/evidence', requireLogin, uploadMem.single('photo'), async (req, res) => {
+// Hardening (2026-12-30, POD diagnosis): this handler had NO
+// try/catch and the multer errors fell through to the generic 500
+// page. A throw inside became an unhandled rejection — before the
+// server.js backstop that killed the process (502); with the
+// backstop the request hangs forever and the driver's Confirm tap
+// looks dead. A POST that arrived WITHOUT its photo (the phone
+// browser lost the picked file — a known Android camera-flow
+// failure) silently redirected back with nothing saved and no
+// message: the bar stayed pink and the tap "did nothing" (Eric,
+// 2026-12-30 — he re-picked the photo, re-registered, and it
+// worked). Every failure below now lands back on the page the
+// driver came from, with a plain notice saying what happened.
+router.post('/:id/evidence', requireLogin, (req, res) => {
+  uploadMem.single('photo')(req, res, async (err) => {
+    const back = req.get('Referrer') || '/loads';
+    const sep = back.includes('?') ? '&' : '?';
+    if (err) {
+      console.error('evidence upload failed:', err.message);
+      const msg = err.code === 'LIMIT_FILE_SIZE'
+        ? 'That photo is too large (over 10 MB) — retake it at a smaller size, then tap Confirm again.'
+        : 'That file could not be uploaded — pick the photo and tap Confirm again.';
+      return res.redirect(back + sep + 'notice=' + encodeURIComponent(msg));
+    }
+    try {
+      await evidenceUpload(req, res);
+    } catch (e) {
+      console.error('evidence filing failed:', e);
+      if (res.headersSent) return;
+      return res.redirect(back + sep + 'notice=' + encodeURIComponent('That upload failed — please try again.'));
+    }
+  });
+});
+
+async function evidenceUpload(req, res) {
   const scope = scopedDriverId(req);
   const existing = await query('SELECT * FROM loads WHERE id = $1', [req.params.id]);
   if (!existing.rows.length) return res.redirect('/loads');
@@ -1335,8 +1389,16 @@ router.post('/:id/evidence', requireLogin, uploadMem.single('photo'), async (req
     }
     await safeSyncLoad(existing.rows[0].id);
   }
+  if (!req.file) {
+    // Nothing arrived: say so, in words, on the page the driver came
+    // from. The old silent redirect here is what made a lost photo
+    // look like a dead Confirm button (2026-12-30 POD diagnosis).
+    const back = req.get('Referrer') || '/loads';
+    const sep = back.includes('?') ? '&' : '?';
+    return res.redirect(back + sep + 'notice=' + encodeURIComponent('No photo was received — pick the photo and tap Confirm again.'));
+  }
   res.redirect(req.get('Referrer') || '/loads');
-});
+}
 
 // Serve a stored evidence photo (bytes from the DB, or the legacy
 // on-disk path for rows saved before round 2).
