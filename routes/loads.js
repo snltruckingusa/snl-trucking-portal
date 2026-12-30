@@ -862,6 +862,23 @@ router.post('/', requireLogin, async (req, res) => {
 });
 
 router.post('/:id/edit', requireLogin, async (req, res) => {
+  try {
+    await editLoad(req, res);
+  } catch (e) {
+    // Hardening (2026-12-30): this handler ran unguarded for months.
+    // Any throw inside rejected the promise and killed the whole
+    // process (the Load-Out "save first" tap crashed the portal with
+    // a 502 when its body arrived unparsed and NULL hit the UPDATE).
+    // Degrade to a redirect with a notice — never a process exit.
+    console.error('load edit failed:', e);
+    if (res.headersSent) return;
+    const back = req.get('Referrer') || '/loads';
+    const sep = back.includes('?') ? '&' : '?';
+    return res.redirect(back + sep + 'notice=' + encodeURIComponent('Save failed — please try again.'));
+  }
+});
+
+async function editLoad(req, res) {
   const scope = scopedDriverId(req);
   const existing = await query('SELECT * FROM loads WHERE id = $1', [req.params.id]);
   if (!existing.rows.length) return res.redirect('/loads');
@@ -972,7 +989,7 @@ router.post('/:id/edit', requireLogin, async (req, res) => {
   // Story v2 place-keeping: an edit saved from the story detail
   // returns to that same detail, not to the top of the list.
   res.redirect(req.get('Referrer') || '/loads');
-});
+}
 
 // Advance the execution progress by one step:
 // scheduled → picked → delivered → returned.
@@ -986,6 +1003,20 @@ router.post('/:id/edit', requireLogin, async (req, res) => {
 const PROGRESS_EVIDENCE = { picked: 'load_out', delivered: 'pod', returned: 'empty_in' };
 
 router.post('/:id/progress', requireLogin, uploadMem.single('evidence'), async (req, res) => {
+  try {
+    await progressLoad(req, res);
+  } catch (e) {
+    // Hardening (2026-12-30): same unguarded-handler crash pattern
+    // as /:id/edit — degrade to a redirect with a notice.
+    console.error('load progress failed:', e);
+    if (res.headersSent) return;
+    const back = req.get('Referrer') || '/loads';
+    const sep = back.includes('?') ? '&' : '?';
+    return res.redirect(back + sep + 'notice=' + encodeURIComponent('That step failed — please try again.'));
+  }
+});
+
+async function progressLoad(req, res) {
   const scope = scopedDriverId(req);
   const existing = await query('SELECT * FROM loads WHERE id = $1', [req.params.id]);
   if (!existing.rows.length) return res.redirect('/loads');
@@ -1001,7 +1032,7 @@ router.post('/:id/progress', requireLogin, uploadMem.single('evidence'), async (
   else if (next === 'returned') await clickAdvance(load, 'empty_in', req.session.user.username);
   await safeSyncLoad(load.id);
   res.redirect(req.get('Referrer') || '/');
-});
+}
 
 // ---- Click-to-confirm (Story redesign Stage 1, 2026-12-11) --------
 // Load-out and empty-in are one click each: the click stamps the
@@ -1104,6 +1135,20 @@ router.post('/:id/weight', requireLogin, async (req, res) => {
 const YARD_RETURN_FEE = 60;
 
 router.post('/:id/yard-drop', requireLogin, async (req, res) => {
+  try {
+    await yardDropLoad(req, res);
+  } catch (e) {
+    // Hardening (2026-12-30): same unguarded-handler crash pattern
+    // as /:id/edit — degrade to a redirect with a notice.
+    console.error('yard drop failed:', e);
+    if (res.headersSent) return;
+    const back = req.get('Referrer') || '/loads';
+    const sep = back.includes('?') ? '&' : '?';
+    return res.redirect(back + sep + 'notice=' + encodeURIComponent('Yard drop failed — please try again.'));
+  }
+});
+
+async function yardDropLoad(req, res) {
   const scope = scopedDriverId(req);
   const existing = await query('SELECT * FROM loads WHERE id = $1', [req.params.id]);
   if (!existing.rows.length) return res.redirect('/loads');
@@ -1124,7 +1169,7 @@ router.post('/:id/yard-drop', requireLogin, async (req, res) => {
     await safeSyncLoad(load.id);
   }
   res.redirect(req.get('Referrer') || '/loads');
-});
+}
 
 router.post('/:id/yard-undrop', requireLogin, requireAdmin, async (req, res) => {
   const existing = await query('SELECT * FROM loads WHERE id = $1', [req.params.id]);
