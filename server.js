@@ -3,6 +3,17 @@
 // so "today", week boundaries, and form defaults match the business day
 // in Georgia, not the server's UTC clock.
 process.env.TZ = 'America/New_York';
+// Last-resort crash guard (2026-12-30): an async route handler that
+// throws without its own try/catch rejects its promise, and an
+// unhandled rejection takes the whole Node process down (Render 502
+// for every driver until restart — this is how one bad Load-Out tap
+// killed the portal). Log the failure and stay up: the failed
+// request itself may hang, but the portal survives for everyone
+// else. Handlers should still carry their own try/catch (see
+// routes/loads.js /:id/edit) — this net is the backstop, not the fix.
+process.on('unhandledRejection', (err) => {
+  console.error('[guard] unhandled rejection — server kept alive:', err);
+});
 // Node.js + Express + PostgreSQL. Deploy on Render (see render.yaml).
 // Env vars: DATABASE_URL (required), SESSION_SECRET, NODE_ENV, PORT,
 //           ADMIN_PASSWORD (optional, default admin password on first seed).
