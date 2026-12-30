@@ -3,7 +3,18 @@
 <h1>Weekly Settlement</h1>
 <% /* Overhaul (Eric, Dec 29, 2026): the long rules explanation
       moved to the VERY BOTTOM of this page; the top is the week
-      selector + the Mon–Sun earned/fuel grid. */ %>
+      selector + the earned/fuel day grid.
+      Dec 30, 2026: the grid is day ROWS, not day columns — a
+      7-column table crushes on a phone. Same dayGrid data, one
+      line per day, each row a link to that day's /day page. */ %>
+<style>
+  .dg-head, .dg-row, .dg-total { display:flex; align-items:center; gap:10px; padding:8px 2px; }
+  .dg-head { font-size:12px; font-weight:700; color:#5a6a76; border-bottom:2px solid #12222f; margin-top:10px; }
+  .dg-row { border-top:1px solid #e5e7eb; text-decoration:none; color:inherit; }
+  .dg-day { flex:0 0 92px; font-weight:700; white-space:nowrap; }
+  .dg-num { flex:1; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .dg-total { font-weight:800; border-top:2px solid #12222f; margin-top:2px; }
+</style>
 
 <div class="card">
   <form method="GET" action="/settlement" class="form-row" style="align-items:end">
@@ -20,11 +31,15 @@
   <div class="section-head">Day by Day — Earned &amp; Fuel</div>
   <% dayGrid.forEach(function (g) { %>
   <% if (isAdmin) { %><div style="font-weight:800;margin-top:12px"><%= g.driver.name %></div><% } %>
-  <div class="table-wrap"><table>
-    <tr><th></th><% g.days.forEach(function (d) { %><th class="num"><%= d.dow %><br><span class="notice"><%= d.label %></span></th><% }); %><th class="num">Week</th></tr>
-    <tr><td>Earned</td><% g.days.forEach(function (d) { %><td class="num"><%= d.earned ? money(d.earned) : '—' %></td><% }); %><td class="num"><b><%= money(g.earnedTotal) %></b></td></tr>
-    <tr><td>Fuel</td><% g.days.forEach(function (d) { %><td class="num"><%= d.fuel ? money(d.fuel) : '—' %></td><% }); %><td class="num"><b><%= money(g.fuelTotal) %></b></td></tr>
-  </table></div>
+  <div class="dg-head"><div class="dg-day"></div><div class="dg-num">Earned</div><div class="dg-num">Fuel</div></div>
+  <% g.days.forEach(function (d) { %>
+  <a class="dg-row" href="/day?day=<%= d.iso %><% if (isAdmin) { %>&driver_id=<%= g.driver.id %><% } %>">
+    <div class="dg-day"><%= d.dow %> <%= d.label %></div>
+    <div class="dg-num"><%= d.earned ? money(d.earned) : '—' %></div>
+    <div class="dg-num"><%= d.fuel ? money(d.fuel) : '—' %></div>
+  </a>
+  <% }); %>
+  <div class="dg-total"><div class="dg-day">Week</div><div class="dg-num"><%= money(g.earnedTotal) %></div><div class="dg-num"><%= money(g.fuelTotal) %></div></div>
   <% }); %>
 </div>
 <% } %>

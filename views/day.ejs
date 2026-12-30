@@ -1,4 +1,4 @@
-<%- include('partials/header', { title: 'Today — Day Flow' }) %>
+<%- include('partials/header', { title: 'Today — Load' }) %>
 <style>
   /* Day-flow WALLET layout (Eric's design, dictated 2026-12-29;
      approved mockup wallet-mockup-2026-12-29.html):
@@ -87,7 +87,7 @@
   .daynav-today.active { background:#12222f; color:#fff; border-color:#12222f; }
 </style>
 
-<h1>Today's Work — Day Flow</h1>
+<h1>Today's Work — Load</h1>
 <% if (typeof notice !== 'undefined' && notice) { %><div class="alert"><%= notice %></div><% } %>
 
 <%
@@ -111,7 +111,7 @@
         <a class="btn secondary" href="/day?day=<%= nextDay %><%= drvQS %>">Next day →</a></div>
     </div>
   </form>
-  <p class="notice" style="margin-top:8px"><b><%= driver.name %></b><% if (driver.truck_number) { %> · Truck #<%= String(driver.truck_number).replace(/^#/, '') %><% } %> — Work from top to bottom. <b>Tap a pink bar to open it</b>; when you confirm, it folds back to one line and turns <b>green</b>.</p>
+  <p class="notice" style="margin-top:8px"><b><%= driver.name %></b><% if (driver.truck_number) { %> · Truck #<%= String(driver.truck_number).replace(/^#/, '') %><% } %></p>
 </div>
 
 <%
@@ -135,7 +135,6 @@
 <!-- ================= Terminal work ================= -->
 <div class="section-box">
   <div class="section-head">Terminal Work</div>
-  <p class="notice section-sub">Order registration, empty return, and load-out — all the terminal work in one place.</p>
 
   <div class="w-bar <%= loads.length ? 'wait' : 'current open' %>" id="order-reg">
     <div class="w-head">
@@ -145,17 +144,15 @@
       <div class="w-chev">▸</div>
     </div>
     <div class="w-body"><div class="w-inner">
-      <p class="notice" style="margin:0">Upload a photo of the order card and the entry form opens with the details filled in. Check them and save, and a card appears below with its Create Order bar green. If a value was read wrong, fix it before you save.</p>
       <form method="POST" action="/loads/ocr" enctype="multipart/form-data">
         <div><label>Order photo</label><input type="file" name="ticket" accept="image/*" required></div>
         <button class="btn-big" type="submit">Register Order</button>
       </form>
-      <p class="notice" style="margin:0">To add a job with just a container number and no photo, use the “+ Extra Load” box below.</p>
     </div></div>
   </div>
 
   <% if (!loads.length) { %>
-  <div class="step-card"><p class="notice">No order cards for this date yet. Upload a photo under “Create Order” above, or add one directly under “+ Extra Load” below.</p></div>
+  <div class="step-card"><p class="notice">No order cards for this date yet.</p></div>
   <% } %>
 
   <% loads.forEach(function(l){
@@ -501,6 +498,7 @@
     <div class="w-head">
       <div class="w-plus">+</div>
       <div class="w-title">Extra Load</div>
+      <div class="w-hint">No photo — container # only</div>
       <div class="w-chev">▸</div>
     </div>
     <div class="w-body"><div class="w-inner">
@@ -532,9 +530,8 @@
 <!-- ================= Delivery · POD ================= -->
 <div class="section-box">
   <div class="section-head">Delivery · POD</div>
-  <p class="notice section-sub">Earlier loads still out take their POD here — today's loads take theirs in the POD Register bar inside their own card above. Upload the signed POD and that load is finished and counts in the settlement below. <b>Pink bars are loads waiting for a POD</b>, <b>green bars are loads finished today</b>.</p>
   <% if (!podEarlier.length && !doneEarlier.length) { %>
-  <p class="notice" style="margin-top:12px"><% if (podList.length || deliveredToday.length) { %>All of today's POD work is in the cards above.<% } else { %>No loads are waiting for a POD, and none were finished today.<% } %></p>
+  <p class="notice" style="margin-top:12px"><% if (podList.length || deliveredToday.length) { %>All of today's POD work is in the cards above.<% } else { %>No loads waiting for a POD.<% } %></p>
   <% } %>
   <% podEarlier.forEach(function(l){ %>
   <div class="w-bar current open">
@@ -582,7 +579,6 @@
 <!-- ================= Daily settlement ================= -->
 <div class="section-box">
   <div class="section-head">Daily Settlement</div>
-  <p class="notice section-sub">All of today's work from this screen, one line per job. Prepulls are listed separately, and only approved ones are counted in the total.</p>
 
   <div class="settle-group">Card Amounts</div>
   <% if (!loads.length) { %><p class="notice">No cards today.</p><% } %>
@@ -610,7 +606,6 @@
   <% } %>
 
   <div class="settle-grand"><span>Total</span><b><%= money(grandTotal) %></b></div>
-  <p class="notice" style="margin-top:8px">This total covers the work shown on this screen today. Your actual pay is set in the weekly settlement.</p>
 </div>
 
 <script>
