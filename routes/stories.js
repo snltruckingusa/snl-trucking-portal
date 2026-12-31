@@ -46,7 +46,9 @@ async function evidenceSummary(loadIds) {
   const map = {};
   if (!loadIds.length) return map;
   const r = await query(
-    `SELECT id, load_id, stage, extracted, uploaded_by, created_at
+    `SELECT id, load_id, stage, extracted, uploaded_by, created_at,
+            (photo_data IS NOT NULL OR photo_path IS NOT NULL) AS has_photo,
+            (photo_purged_at IS NOT NULL) AS purged
        FROM load_evidence WHERE load_id = ANY($1) ORDER BY created_at`,
     [loadIds]
   );

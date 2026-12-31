@@ -148,7 +148,7 @@ router.get('/settlement/trace', requireLogin, requireAdmin, async (req, res) => 
       const lr = await query('SELECT * FROM loads WHERE id = $1 AND driver_id = $2', [entry.id, sel.driver.id]);
       load = lr.rows[0] || null;
       evidence = (await query(
-        'SELECT id, stage, mime_type, extracted, uploaded_by, created_at FROM load_evidence WHERE load_id = $1 ORDER BY created_at',
+        'SELECT id, stage, mime_type, extracted, uploaded_by, created_at, photo_purged_at FROM load_evidence WHERE load_id = $1 ORDER BY created_at',
         [entry.id]
       )).rows;
       prepullLinks = (await query(

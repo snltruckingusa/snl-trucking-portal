@@ -145,6 +145,8 @@ const { spawn } = require('child_process');
 // (crash, timeout, missing language data) resolves as { ok: false } and
 // the caller falls back to manual entry with the photo attached.
 function ocrImage(filePath) {
+  const startedAt = Date.now();
+  console.log('[ocr] ' + new Date(startedAt).toISOString() + ' start file=' + path.basename(filePath));
   return new Promise((resolve) => {
     const worker = path.join(__dirname, '..', 'lib', 'ocr-worker.js');
     const child = spawn(process.execPath, [worker, filePath], { timeout: 60000 });
@@ -154,6 +156,8 @@ function ocrImage(filePath) {
     const done = (ok, text) => {
       if (settled) return;
       settled = true;
+      console.log('[ocr] ' + new Date().toISOString() + ' done ok=' + ok
+        + ' ms=' + (Date.now() - startedAt) + ' chars=' + (text ? text.length : 0));
       resolve({ text, ok });
     };
     child.stdout.on('data', (d) => { out += d; });
@@ -181,12 +185,51 @@ function ocrImage(filePath) {
 
 // ---- Round 2 helpers: evidence, change log, settlement lock ----
 
+// ---- OCR pre-resize (Eric, 2026-12-31) -----------------------------
+// The Dec 31 out-of-memory restart: this instance has 512 MB, and
+// Tesseract chewing a full-resolution phone photo (4000+ px) is the
+// fattest single input the server ever takes — the order-photo path
+// (POST /loads/ocr) was in use one minute after that restart. So OCR
+// always runs on a downscaled COPY (long edge capped at 2000 px —
+// plenty for print on tickets and order captures). The stored photo
+// is never touched: saveEvidence inserts the original buffer, and the
+// order-photo path OCRs a buffer read from the untouched ticket file.
+// jimp is pure JS (no native build to break the Render deploy) and is
+// required lazily: if it is missing, or a resize throws, OCR falls
+// back to the original bytes — exactly the old behavior.
+let Jimp = null;
+try { Jimp = require('jimp'); }
+catch (e) { console.error('[ocr] jimp unavailable — OCR resize off:', e.message); }
+
+const OCR_MAX_EDGE = 2000;
+async function resizeForOcr(buffer) {
+  if (!Jimp || !buffer || !buffer.length) return buffer;
+  try {
+    const img = await Jimp.read(buffer);
+    const w = img.getWidth();
+    const h = img.getHeight();
+    if (Math.max(w, h) <= OCR_MAX_EDGE) return buffer;
+    if (w >= h) img.resize(OCR_MAX_EDGE, Jimp.AUTO);
+    else img.resize(Jimp.AUTO, OCR_MAX_EDGE);
+    const out = await img.quality(80).getBufferAsync(Jimp.MIME_JPEG);
+    console.log('[ocr] ' + new Date().toISOString() + ' resized ' + w + 'x' + h
+      + ' (' + buffer.length + ' B) -> ' + img.getWidth() + 'x' + img.getHeight()
+      + ' (' + out.length + ' B)');
+    return out;
+  } catch (e) {
+    console.error('[ocr] resize failed — OCR on the original:', e.message);
+    return buffer;
+  }
+}
+
 // OCR a photo held in memory (evidence uploads): spill to a temp file
-// for the worker process, then clean up.
+// for the worker process, then clean up. The temp file holds the
+// resized copy (see above) — the caller's original buffer is what
+// gets stored, untouched.
 async function ocrBuffer(buffer) {
   const tmp = path.join(os.tmpdir(), 'eir-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.img');
   try {
-    fs.writeFileSync(tmp, buffer);
+    fs.writeFileSync(tmp, await resizeForOcr(buffer));
     return await ocrImage(tmp);
   } finally {
     fs.unlink(tmp, () => {});
@@ -216,6 +259,8 @@ async function saveEvidence(loadId, stage, file, username) {
   let extracted = null;
   let ocrText = null;
   if (file && file.buffer) {
+    console.log('[evidence] ' + new Date().toISOString() + ' upload load=' + loadId
+      + ' stage=' + stage + ' bytes=' + file.buffer.length + ' by=' + (username || ''));
     const { text, ok } = await ocrBuffer(file.buffer);
     if (ok) {
       ocrText = text;
@@ -376,7 +421,9 @@ async function evidenceSummary(loadIds) {
   const map = {};
   if (!loadIds.length) return map;
   const r = await query(
-    `SELECT id, load_id, stage, extracted, created_at
+    `SELECT id, load_id, stage, extracted, created_at,
+            (photo_data IS NOT NULL OR photo_path IS NOT NULL) AS has_photo,
+            (photo_purged_at IS NOT NULL) AS purged
      FROM load_evidence WHERE load_id = ANY($1) ORDER BY created_at`,
     [loadIds]
   );
@@ -736,7 +783,20 @@ router.post('/ocr', requireLogin, (req, res) => {
 async function ocrUpload(req, res) {
   if (!req.file) return res.redirect('/loads/new');
   const photoPath = '/uploads/tickets/' + req.file.filename;
-  const { text, ok } = await ocrImage(req.file.path);
+  console.log('[evidence] ' + new Date().toISOString() + ' order-photo upload bytes='
+    + (req.file.size || 0) + ' by=' + (req.session.user ? req.session.user.username : ''));
+  // OCR a resized COPY (ocrBuffer caps the long edge at 2000 px): a
+  // full-resolution order photo is the fattest OCR input in the
+  // portal and the prime suspect in the Dec 31 out-of-memory restart.
+  // The ticket file on disk stays untouched — it is later filed as
+  // the load's Step 1 evidence exactly as uploaded.
+  let ocrRes;
+  try { ocrRes = await ocrBuffer(fs.readFileSync(req.file.path)); }
+  catch (e) {
+    console.error('[ocr] order photo read failed — OCR from the disk path:', e.message);
+    ocrRes = await ocrImage(req.file.path);
+  }
+  const { text, ok } = ocrRes;
   const disp = ok ? parseDispatchText(text) : { is_dispatch: false };
   let extracted;
   let notice;
@@ -1401,7 +1461,10 @@ async function evidenceUpload(req, res) {
 }
 
 // Serve a stored evidence photo (bytes from the DB, or the legacy
-// on-disk path for rows saved before round 2).
+// on-disk path for rows saved before round 2). A row whose bytes were
+// purged by the 30-day retention (routes/evidence-retention.js)
+// answers 410 "Photo archived." — a state distinct from a photo that
+// was never there (404).
 router.get('/evidence/:eid/photo', requireLogin, async (req, res) => {
   const scope = scopedDriverId(req);
   const r = await query(
@@ -1419,6 +1482,7 @@ router.get('/evidence/:eid/photo', requireLogin, async (req, res) => {
     const p = path.join(__dirname, '..', ev.photo_path);
     if (fs.existsSync(p)) return res.sendFile(p);
   }
+  if (ev.photo_purged_at) return res.status(410).send('Photo archived.');
   return res.status(404).send('Photo not available.');
 });
 
@@ -1760,6 +1824,9 @@ router.post('/prepulls', requireLogin, uploadMem.single('photo'), async (req, re
   // the S&L yard is marked as such — approving it closes the yard-drop
   // record on the load that left the container there.
   const fromYard = kind === 'empty_return' && req.body.from_yard === '1';
+  console.log('[evidence] ' + new Date().toISOString() + ' prepull upload kind=' + kind
+    + ' container=' + container + ' bytes=' + (req.file.buffer ? req.file.buffer.length : 0)
+    + ' by=' + req.session.user.username);
   const { text } = await ocrBuffer(req.file.buffer);
   await query(
     `INSERT INTO prepulls (driver_id, work_date, kind, container_no, amount, load_id, photo_data, photo_mime, ocr_text, created_by, from_yard)
