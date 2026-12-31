@@ -136,6 +136,7 @@ app.use('/', require('./routes/auth'));
 app.use('/', require('./routes/search'));
 app.use('/drivers', require('./routes/drivers'));
 app.use('/loads', require('./routes/loads'));
+app.use('/admin/evidence', require('./routes/evidence-retention'));
 app.use('/day', require('./routes/day'));
 app.use('/stories', require('./routes/stories'));
 app.use('/transactions', require('./routes/transactions'));

@@ -1030,3 +1030,14 @@ UPDATE drivers SET ladder_exempt = TRUE, pay_split = 50
 ALTER TABLE load_evidence DROP CONSTRAINT IF EXISTS load_evidence_stage_check;
 ALTER TABLE load_evidence ADD CONSTRAINT load_evidence_stage_check
   CHECK (stage IN ('load_out', 'pod', 'empty_in', 'detention', 'other', 'dispatch'));
+
+-- Evidence photo retention (2026-12-31, Eric): photo BYTES older than
+-- 30 days may be purged — admin-triggered only, and only when the
+-- EVIDENCE_PURGE_ENABLED env flag is set on the server (see
+-- routes/evidence-retention.js). The evidence ROW always stays:
+-- stage, container facts (extracted), OCR text, uploader and
+-- timestamps are the permanent record; only the image bytes go.
+-- photo_purged_at stamps when the bytes went. Append-only, at the
+-- END of schema.sql; a single ADD COLUMN IF NOT EXISTS cannot fail
+-- against existing data.
+ALTER TABLE load_evidence ADD COLUMN IF NOT EXISTS photo_purged_at TIMESTAMPTZ;
