@@ -231,7 +231,7 @@
           <div class="notice">Container #: <b><%= l.empty_container || '—' %></b><% if (l.empty_pin) { %> · PIN #: <%= l.empty_pin %><% } %></div>
           <div style="margin-top:6px"><b>Delivery</b></div>
           <div class="notice"><% if (l.d_company) { %>Company name: <%= l.d_company %><br><% } %><% if (l.d_address) { %>Address: <%= l.d_address %><br><% } %><% if (!l.d_company && !l.d_address && l.notes) { %><%= l.notes %><br><% } %>City: <%= l.delivery || '?' %><% if (l.appointment) { %><br>Appointment: <%= new Date(l.appointment).toLocaleString() %><% } %></div>
-          <% if (dispItem) { %><div class="notice" style="margin-top:6px">Order photo on file · <a href="/loads/evidence/<%= dispItem.id %>/photo" target="_blank">View photo</a></div><% } %>
+          <% if (dispItem) { %><div class="notice" style="margin-top:6px">Order photo on file · <% if (dispItem.purged) { %>Photo archived<% } else { %><a href="/loads/evidence/<%= dispItem.id %>/photo" target="_blank">View photo</a><% } %></div><% } %>
           <% if (isAdmin) { %><div style="margin-top:6px"><a class="btn small secondary" href="/loads?day=<%= fmtDate(l.load_date) %>">Edit order (regular screen)</a></div><% } %>
         </div>
         <div class="w-actions">
@@ -392,7 +392,7 @@
       </div>
       <div class="w-body"><div class="w-inner">
         <% if (podDone) { %>
-        <div class="notice">POD done<% if (podItem) { %> · <%= new Date(podItem.created_at).toLocaleString() %> · <a href="/loads/evidence/<%= podItem.id %>/photo" target="_blank">View photo</a><% if (isAdmin) { %> · <a href="/loads/evidence/<%= podItem.id %>/delete-form">Void (admin)</a><% } %><% } %></div>
+        <div class="notice">POD done<% if (podItem) { %> · <%= new Date(podItem.created_at).toLocaleString() %> · <% if (podItem.purged) { %>Photo archived<% } else { %><a href="/loads/evidence/<%= podItem.id %>/photo" target="_blank">View photo</a><% } %><% if (isAdmin) { %> · <a href="/loads/evidence/<%= podItem.id %>/delete-form">Void (admin)</a><% } %><% } %></div>
         <div class="w-actions">
           <button class="w-btn confirm" type="button" data-fold>Confirm</button>
         </div>
@@ -567,7 +567,7 @@
       <div class="w-chev">▸</div>
     </div>
     <div class="w-body"><div class="w-inner">
-      <div class="notice">POD done<% if (pItem) { %> · <%= new Date(pItem.created_at).toLocaleString() %> · <a href="/loads/evidence/<%= pItem.id %>/photo" target="_blank">View photo</a><% if (isAdmin) { %> · <a href="/loads/evidence/<%= pItem.id %>/delete-form">Void (admin)</a><% } %><% } %></div>
+      <div class="notice">POD done<% if (pItem) { %> · <%= new Date(pItem.created_at).toLocaleString() %> · <% if (pItem.purged) { %>Photo archived<% } else { %><a href="/loads/evidence/<%= pItem.id %>/photo" target="_blank">View photo</a><% } %><% if (isAdmin) { %> · <a href="/loads/evidence/<%= pItem.id %>/delete-form">Void (admin)</a><% } %><% } %></div>
       <div class="w-actions">
         <button class="w-btn confirm" type="button" data-fold>Confirm</button>
       </div>

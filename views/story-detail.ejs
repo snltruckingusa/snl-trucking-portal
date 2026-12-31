@@ -162,7 +162,7 @@
       <td><%= e.stage %></td>
       <td><%= new Date(e.created_at).toLocaleString() %></td>
       <td><%= e.uploaded_by || '' %></td>
-      <td><a href="/loads/evidence/<%= e.id %>/photo" target="_blank">View</a></td>
+      <td><% if (e.purged) { %>Photo archived<% } else { %><a href="/loads/evidence/<%= e.id %>/photo" target="_blank">View</a><% } %></td>
       <% if (isAdmin) { %>
       <td>
         <form method="POST" action="/loads/evidence/<%= e.id %>/stage" style="display:inline">

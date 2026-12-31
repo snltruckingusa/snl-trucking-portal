@@ -1,0 +1,29 @@
+<%- include('partials/header', { title: 'Evidence Photos' }) %>
+<h1>Evidence Photos — Archive &amp; Purge</h1>
+<% if (notice) { %><p class="notice"><%= notice %></p><% } %>
+
+<div class="card">
+  <h2>Archive</h2>
+  <p class="notice">Photos on file: <%= withPhoto %> · Already archived: <%= purged %></p>
+  <form method="GET" action="/admin/evidence/archive">
+    <label>Month <input type="month" name="month" required></label>
+    <button class="btn" type="submit">Download month ZIP</button>
+  </form>
+  <form method="GET" action="/admin/evidence/archive" style="margin-top:8px">
+    <input type="hidden" name="older" value="30d">
+    <button class="btn secondary" type="submit">Download older-than-30-days ZIP</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Purge — photos older than 30 days</h2>
+  <p class="notice">At risk now: <%= atRisk %> photo(s). Archive first, then purge. Purging removes the photo bytes only — the evidence record stays.</p>
+  <% if (purgeEnabled) { %>
+  <form method="POST" action="/admin/evidence/purge">
+    <button class="btn danger" type="submit">Purge photos older than 30 days</button>
+  </form>
+  <% } else { %>
+  <p class="notice">Purge is OFF on this server (EVIDENCE_PURGE_ENABLED is not set).</p>
+  <% } %>
+</div>
+<%- include('partials/footer') %>

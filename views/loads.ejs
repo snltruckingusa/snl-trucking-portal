@@ -169,7 +169,7 @@
         <div class="notice"><% if (l.d_company) { %>Company name: <%= l.d_company %><br><% } %><% if (l.d_address) { %>Address: <%= l.d_address %><br><% } %><% if (!l.d_company && !l.d_address && l.notes) { %><%= l.notes %><br><% } %>City: <%= l.delivery || '?' %><% if (l.appointment) { %><br>Appointment: <%= new Date(l.appointment).toLocaleString() %><% } %></div>
         <% } %>
         <% var dispItem = ev ? (ev.items.filter(function(it){ return it.stage === 'dispatch'; }).slice(-1)[0] || null) : null;
-           if (dispItem) { %><div class="notice" style="margin-top:6px">Order capture on file · <a href="/loads/evidence/<%= dispItem.id %>/photo" target="_blank">View photo</a></div><% } %>
+           if (dispItem) { %><div class="notice" style="margin-top:6px">Order capture on file · <% if (dispItem.purged) { %>Photo archived<% } else { %><a href="/loads/evidence/<%= dispItem.id %>/photo" target="_blank">View photo</a><% } %></div><% } %>
       </div>
     </div>
     <% stages.forEach(function(s){
@@ -186,7 +186,7 @@
        var isCurrent = !done && !currentSet; if (isCurrent) currentSet = true; %>
     <details class="step <%= done ? 'done' : (isCurrent ? 'current' : 'future') %>" <%= isCurrent ? 'open' : '' %>>
       <summary><span class="step-ic"><%= done ? '✓' : s.n %></span> <b>Step <%= s.n %> — <%= s.title %></b>
-        <% if (done && item) { %> <span class="notice"><%= new Date(item.created_at).toLocaleString() %><% if (item.extracted && item.extracted.cargo_wt) { %> · CARGO <%= Math.round(item.extracted.cargo_wt).toLocaleString() %> lb<% if (item.extracted.ow_limit) { %> / limit <%= item.extracted.ow_limit.toLocaleString() %> lb<% } %><% if (item.extracted.overweight) { %> · <b>O/W over</b><% } %><% } %><% if (item.extracted && item.extracted.container_no && refCont && String(item.extracted.container_no).toUpperCase() !== String(refCont).toUpperCase()) { %> · <b>⚠ Ticket container <%= item.extracted.container_no %> ≠ load <%= refCont %></b><% } %></span> <a href="/loads/evidence/<%= item.id %>/photo" target="_blank">View photo</a><% } %>
+        <% if (done && item) { %> <span class="notice"><%= new Date(item.created_at).toLocaleString() %><% if (item.extracted && item.extracted.cargo_wt) { %> · CARGO <%= Math.round(item.extracted.cargo_wt).toLocaleString() %> lb<% if (item.extracted.ow_limit) { %> / limit <%= item.extracted.ow_limit.toLocaleString() %> lb<% } %><% if (item.extracted.overweight) { %> · <b>O/W over</b><% } %><% } %><% if (item.extracted && item.extracted.container_no && refCont && String(item.extracted.container_no).toUpperCase() !== String(refCont).toUpperCase()) { %> · <b>⚠ Ticket container <%= item.extracted.container_no %> ≠ load <%= refCont %></b><% } %></span> <% if (item.purged) { %>Photo archived<% } else { %><a href="/loads/evidence/<%= item.id %>/photo" target="_blank">View photo</a><% } %><% } %>
         <% if (!done && !isCurrent) { %> <span class="notice">Comes after the step above — open this only if you need to upload early.</span><% } %>
       </summary>
       <div class="step-body">
@@ -470,7 +470,7 @@
             <% if (ev && ev.items.length) { %>
             <ul class="check-list">
               <% ev.items.forEach(function(it){ %>
-              <li><a href="/loads/evidence/<%= it.id %>/photo" target="_blank"><%= it.stage === 'load_out' ? 'Load-out ticket' : it.stage === 'pod' ? 'POD' : it.stage === 'empty_in' ? 'Empty-in ticket' : it.stage === 'detention' ? 'Detention evidence' : 'Other' %></a>
+              <li><% if (it.purged) { %><%= it.stage === 'load_out' ? 'Load-out ticket' : it.stage === 'pod' ? 'POD' : it.stage === 'empty_in' ? 'Empty-in ticket' : it.stage === 'detention' ? 'Detention evidence' : 'Other' %> <span class="notice">Photo archived</span><% } else { %><a href="/loads/evidence/<%= it.id %>/photo" target="_blank"><%= it.stage === 'load_out' ? 'Load-out ticket' : it.stage === 'pod' ? 'POD' : it.stage === 'empty_in' ? 'Empty-in ticket' : it.stage === 'detention' ? 'Detention evidence' : 'Other' %></a><% } %>
                 <span class="notice"><%= new Date(it.created_at).toLocaleString() %></span>
                 <% if (it.extracted && it.extracted.cargo_wt) { %><br><span class="notice">CARGO <%= Math.round(it.extracted.cargo_wt).toLocaleString() %> lb<% if (it.extracted.ow_limit) { %> / limit <%= it.extracted.ow_limit.toLocaleString() %> lb<% } %><% if (it.extracted.overweight) { %> · <b>O/W over</b><% } %></span><% } %>
                 <% if (isAdmin) { %><br>

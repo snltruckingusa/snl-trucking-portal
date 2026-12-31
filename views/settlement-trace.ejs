@@ -123,7 +123,7 @@
     <ul class="tr-evidence">
       <% evidence.forEach(function(ev){ %>
       <li>
-        <a href="/loads/evidence/<%= ev.id %>/photo" target="_blank"><%= stageLabels[ev.stage] || ev.stage %></a>
+        <% if (ev.photo_purged_at) { %><%= stageLabels[ev.stage] || ev.stage %> <span class="tr-note">Photo archived</span><% } else { %><a href="/loads/evidence/<%= ev.id %>/photo" target="_blank"><%= stageLabels[ev.stage] || ev.stage %></a><% } %>
         <span class="tr-note"><%= ev.uploaded_by || '' %> · <%= fmtDate(ev.created_at) %></span>
       </li>
       <% }) %>
